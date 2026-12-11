@@ -1,8 +1,508 @@
-# Architettura di Sistema — SimSight 6DoF Head + Eye Tracker
+# System Architecture — SimSight 6DoF Head + Eye Tracker
 
-Questo documento descrive in dettaglio l'architettura interna, i modelli matematici e le scelte di ingegneria dei sistemi di **SimSight** (`simsight-tracker`), il sistema di tracciamento combinato **Testa (6DoF) + Sguardo (2DoF)** a bassissima latenza progettato per simulatori di guida su Windows.
+> **🇮🇹 / 🇬🇧 Bilingual Developer Documentation**
+>
+> This document details the internal architecture, mathematical models, concurrency design, and Win32 systems engineering behind **SimSight** (`simsight-tracker`), an Italian open-source ultra-low-latency **6DoF Head + 2DoF Eye** tracker for Windows racing simulators.
+>
+> Ogni formula, costante di sistema, struttura dati e nome di classe riportato di seguito riflette al **100% l'implementazione reale** presente in `src/tracker/`.
 
-Ogni formula, costante di sistema, struttura dati e nome di classe riportato di seguito riflette al **100% l'implementazione reale** presente in `src/tracker/`.
+<p align="center">
+  <strong><a href="#english-architecture">🇬🇧 English Architecture Documentation</a></strong> &nbsp;|&nbsp; <strong><a href="#architettura-completa-in-italiano">🇮🇹 Architettura Completa in Italiano</a></strong>
+</p>
+
+---
+
+<a id="english-architecture"></a>
+
+## 🇬🇧 Full English Architecture Documentation
+
+## 1. Architectural Vision & Latency Budget (Python 3.14 vs C++)
+
+A classic question when designing real-time trackers for Sim Racing is: *"Can Python truly sustain a 6DoF Computer Vision + Eye Tracking + 240 Hz output pipeline without introducing jitter or stealing resources from the simulator?"*
+
+The engineering answer lies in **CPU execution profile decomposition**: in SimSight, Python acts solely as the **orchestration and control plane**, while **over 95% of heavy compute cycles run in native C/C++ compiled with SIMD (AVX2 / FMA) instructions** outside the Global Interpreter Lock (GIL).
+
+### 1.1 Per-Frame Latency Budget Breakdown (640×480 @ 60 FPS)
+
+| Pipeline Stage | Module / Method | Execution Runtime | Typical Time | GIL Released |
+| :--- | :--- | :--- | :---: | :---: |
+| UVC Capture + MJPG Decode | `CameraCapture._capture_loop` (`cv2.VideoCapture.read`) | C++ DirectShow + `libjpeg-turbo` SIMD | ~0.4 ms* | Yes |
+| Flip & Color Space Conversion | `cv2.flip`, `cv2.cvtColor(BGR2RGB)` | C++ OpenCV IPP / AVX2 | ~0.15 ms | Yes |
+| 478-Landmark + 4×4 Pose Inference | `FaceEyeLandmarker.process_frame` (`detect_for_video`) | C++ MediaPipe Tasks / LiteRT XNNPACK | ~3.2 – 4.0 ms | Yes |
+| Iris Geometry, SVD/SO(3) & 1€ Filters | `_eye_metrics`, `CalibrationManager`, `PoseFusionPipeline` | NumPy BLAS/LAPACK + CPython floats | ~0.45 ms | Partial |
+| 240 Hz Analytical Upsampling | `MotionInterpolator.step` (pure scalar arithmetic) | Native CPython floats (zero NumPy) | ~0.008 ms / tick | N/A (8 µs) |
+| UDP / Shared Memory Serialization | `OpenTrackUdpSender`, `FreeTrackSharedMemorySender` | C `struct.pack` / `mmap` + `memoryview` | ~0.012 ms / tick | Yes (syscall) |
+
+*\*Active CPU time after USB DMA buffer delivery; on an empty frame without a face the fast detector finishes in ~2.2 ms total, while in steady state with the dense 478-landmark + iris regressor active, total latency of `TrackingEngine._tracking_loop` (`loop_latency_ms`) sits around **~4.0 – 5.0 ms** (under one third of the 16.67 ms budget at 60 FPS), with pure Python interpreter overhead accounting for only **~1 ms**.*
+
+### 1.2 Why an On-Demand FastAPI/Uvicorn Web UI Beats a Desktop GUI (Qt / PySide6)
+
+In modern racing simulators (Assetto Corsa Competizione, iRacing, Le Mans Ultimate, Automobilista 2), every GPU cycle, PCIe lane, and DirectX/OpenGL context matters to sustain rock-solid frametimes (e.g. 120–240 FPS on Triple Screens or VR).
+
+A traditional desktop GUI (always-open Qt6 / PySide6, WPF, or Electron):
+1. Keeps a **hardware-accelerated GPU context** (ANGLE/Direct3D/OpenGL) alive in VRAM, competing with the Windows WDDM graphics scheduler.
+2. Forces a UI event loop to repaint widgets, bars, and video previews even when minimized or placed on a secondary monitor (~2–5% constant CPU and UI-thread micro-spikes).
+3. Cannot be accessed from external rig devices without building a custom network protocol.
+
+SimSight instead uses a **Headless Engine + On-Demand Web UI** architecture (`server.py` + `engine.py`) governed by two atomic reference counters:
+* **`active_video_clients`** (`TrackingEngine.adjust_video_clients`): the MJPEG stream (`/api/video.mjpg`) increments the counter on HTTP connection open and decrements it inside `finally` on close. Inside `_tracking_loop` (`engine.py`):
+  ```python
+  should_encode_jpeg = video_clients > 0 and (now - self._latest_jpeg_ts) >= (1.0 / 25.0)
+  ```
+  When the browser tab is closed (or the user clicks *"Spegni Preview Video"*), `active_video_clients` drops to `0`: `self._latest_jpeg` is released (`None`), `draw_debug_overlay()` **is never called** (zero `frame_bgr.copy()` allocations), and `cv2.imencode(".jpg", ...)` **is completely shut off**.
+* **`active_ws_clients`** (`TrackingEngine.adjust_ws_clients`): the async `/ws/telemetry` task runs only while at least one WebSocket client is connected. With 0 open clients, Uvicorn stays idle in `epoll`/`IOCP` sleep at **0.0% CPU and 0% GPU**.
+* **Sim-Rig LAN Ergonomics (`--lan`):** launching `simsight --lan` (`main.py`) binds Uvicorn to `0.0.0.0:8420`. Seated in the cockpit, the driver can open the UI from a **smartphone or tablet mounted on the rig**, tune curves, toggle inversions, or recenter without ever pressing `Alt+Tab` out of a fullscreen simulator.
+
+| Architectural Criterion | Traditional Desktop GUI (Qt / PySide6) | SimSight On-Demand Web UI (FastAPI + Vanilla JS) |
+| :--- | :--- | :--- |
+| **In-race GPU load (UI closed)** | GPU context allocated in VRAM (~80–250 MB) | **Absolute 0%** (no graphics process active) |
+| **In-race Video Encoding / Blit** | Often active in background | **0%** (`active_video_clients == 0` disables overlay & JPEG) |
+| **Rig Smartphone Control** | Impossible without a separate app | **Native over Wi-Fi LAN** (`--lan`, responsive touch UI) |
+| **Binary Dependencies & Packaging** | ~150+ MB of Qt6 DLLs | A few KB of zero-build static HTML/CSS/JS |
+
+---
+
+## 2. Module Map & End-to-End Data Flow
+
+The system follows a **frequency-decoupled unidirectional pipeline**: the capture/vision domain runs at the physical CMOS sensor cadence (30–120 FPS), while the simulator actuation domain runs at a high-frequency isochronous cadence (**240 Hz**).
+
+```mermaid
+flowchart LR
+    subgraph HW["Hardware & OS Input"]
+        WEBCAM["UVC Webcam (DirectShow MJPG)"]
+        WHEEL["Keyboard & USB Wheel (user32 / winmm)"]
+    end
+
+    subgraph CAP["Capture Domain (30-120 FPS)"]
+        CAM["CameraCapture (Single-Slot Buffer)"]
+    end
+
+    subgraph VIS["Vision & Fusion Domain (Thread tracking-engine)"]
+        MP["FaceEyeLandmarker (MediaPipe VIDEO 478 lm + Matrix 4x4)"]
+        CAL["CalibrationManager (SVD SO3 + Decoupling + Ridge 5pt)"]
+        FLT["BlinkGate + OneEuroFilter (6 Head + 2 Eye)"]
+        FUS["PoseFusionPipeline (Pre-Curve Signs + Soft Deadzone C1 + Curves + FaceLoss)"]
+    end
+
+    subgraph OUT240["Isochronous Upsampling Domain (240 Hz)"]
+        INT["MotionInterpolator (SmoothCD Spring / Monotone Hermite)"]
+        DISP["OutputDispatcher"]
+    end
+
+    subgraph SIM["Simulators & Clients"]
+        UDP["OpenTrack UDP (127.0.0.1:4242, 48B 6x float64)"]
+        SHM["FreeTrack 2.0 (mmap FT_SharedMem, 92B)"]
+        WEB["FastAPI / Uvicorn (REST + WS 30Hz + MJPEG 25Hz)"]
+    end
+
+    WEBCAM --> CAM
+    CAM -->|"wait_for_frame (Condition)"| MP
+    MP -->|"VisionResult (R, t, iris_rx, iris_ry, ear)"| CAL
+    CAL --> FLT
+    FLT --> FUS
+    FUS -->|"push_target(pose, ts_s, now_arr)"| INT
+    INT -->|"step(tick_now) @ 240 Hz"| DISP
+    DISP --> UDP
+    DISP --> SHM
+    WHEEL -->|"HotkeyListener (100 Hz)"| FUS
+    FUS -.->|"On-Demand (client > 0)"| WEB
+```
+
+### Module Responsibilities in `src/tracker/`
+
+| File | Key Classes / Functions | Architectural Responsibility |
+| :--- | :--- | :--- |
+| `__init__.py` | `__version__` | Python package metadata (`0.1.0`). |
+| `main.py` | `main`, `parse_args`, `_detect_lan_ip` | CLI entrypoint (`simsight`), LAN IP resolution, `TrackingEngine` & `uvicorn` bootstrap. |
+| `config.py` | `TrackerConfig`, `ProfileManager`, `FILTER_PRESETS`, `*Config` | Validated Pydantic v2 schemas, transparent legacy profile migration (`_migrate_legacy_eye_inversion`), and atomic JSON persistence (`.tmp` + `os.replace`). |
+| `camera.py` | `CameraCapture`, `list_cameras` | Asynchronous DirectShow capture (`cv2.CAP_DSHOW`), MJPG/manual exposure setup, and queue-less *single-slot* delivery. |
+| `vision.py` | `FaceEyeLandmarker`, `VisionResult`, `draw_debug_overlay`, `ensure_model_downloaded` | Atomic download of `face_landmarker.task`, MediaPipe `RunningMode.VIDEO` wrapper, $4\times 4$ skull matrix extraction, roll-invariant iris metric, EAR, and MJPEG overlay. |
+| `calibration.py` | `CalibrationManager`, `CalibrationState`, `orthogonalize_rotation`, `rotation_matrix_to_euler_deg` | 1.5s startup auto-calibration with stability window, SVD projection onto $SO(3)$, 3D camera angle decoupling, `Y-X-Z` Tait-Bryan decomposition, and standardized 5-point Ridge regression. |
+| `filters.py` | `OneEuroFilter`, `soft_deadzone`, `AxisResponseCurve`, `BlinkGate`, `FaceLossSmoother` | Real-time DSP: adaptive 1€ filter, $C^1$ quadratic deadzone, power response curve, adaptive-baseline blink freeze, and cubic *smoothstep* face-loss return. |
+| `fusion.py` | `PoseFusionPipeline`, `TrackingFrameResult`, `AXES` | Per-frame orchestration of Calibration $\to$ Filters $\to$ Radial Eye Deadzone $\to$ Independent Inversions $\to$ Weighted Sum $\to$ 6-Axis Curves $\to$ Telemetry. |
+| `interpolator.py` | `MotionInterpolator`, `_clamp_monotone_tangent` | Temporal upsampling from camera FPS to 240 Hz via analytical critically damped spring (`spring`) with micro-prediction or monotone cubic spline (`hermite`). |
+| `outputs.py` | `OutputDispatcher`, `OpenTrackUdpSender`, `FreeTrackSharedMemorySender`, `FreeTrackData` | Non-blocking zero-allocation binary output to OpenTrack (48-byte UDP) and Windows `FT_SharedMem` shared memory. |
+| `hotkeys.py` | `HotkeyListener`, `JOYINFOEX`, `play_feedback_tone`, `format_binding_label` | 100 Hz native Win32 global polling for keyboard (`user32`) and USB wheels/button-boxes (`winmm`), 250 ms rising-edge debounce, *Learn Mode* state machine, and async audio feedback. |
+| `engine.py` | `TrackingEngine`, `_HighResPeriodicTimer`, `_elevate_process_priority` | Multithread coordinator, Windows process priority elevation, 240 Hz high-resolution kernel timer, active client tracking, and sync/async control APIs. |
+| `server.py` | `create_app`, `CalibrationSampleRequest`, `HotkeyLearnRequest` | FastAPI ASGI app: REST API, on-demand MJPEG streaming, 30 Hz telemetry WebSocket, and `asyncio.to_thread` offloading for blocking calls. |
+| `web/*` | `index.html`, `app.js`, `styles.css` | Zero-build Vanilla JS dashboard: 60 FPS 2D Canvas curve & cockpit reticle rendering, 90 ms debounced live config sync, and fullscreen 5-Point Wizard with head-stillness guard. |
+
+---
+
+## 3. Concurrency Model (4 Daemon Threads + Asyncio Event Loop) & Lock Hierarchy
+
+Under standard operating conditions (`use_hardware=True`), the SimSight process hosts **4 dedicated daemon threads** plus the **main `uvicorn-asyncio` event-loop thread** (as well as short-lived `tone-<kind>` threads spawned by `play_feedback_tone` so `winsound.Beep` never blocks any loop).
+
+```mermaid
+sequenceDiagram
+    participant CAM as Thread camera-capture
+    participant ENG as Thread tracking-engine
+    participant INT as MotionInterpolator (_lock)
+    participant OUT as Thread output-240hz
+    participant HK as Thread hotkey-listener
+    participant WEB as Main Thread uvicorn-asyncio
+
+    loop Every Sensor Frame (e.g. 16.6 ms @ 60 FPS)
+        CAM->>CAM: cap.read() [blocking outside lock]
+        CAM->>ENG: _latest = (id, ts, frame) + _cond.notify_all()
+        ENG->>ENG: FaceEyeLandmarker.process_frame() [outside _lock]
+        ENG->>ENG: Acquire TrackingEngine._lock
+        ENG->>ENG: PoseFusionPipeline.process()
+        ENG->>INT: push_target(final_output, ts_s, now_arr)
+        ENG->>ENG: Release TrackingEngine._lock
+        opt active_video_clients > 0 (max 25 Hz)
+            ENG->>ENG: draw_debug_overlay + cv2.imencode('.jpg') [outside _lock]
+        end
+    end
+
+    loop Kernel Clock _HighResPeriodicTimer (every 4.16 ms @ 240 Hz)
+        OUT->>INT: step(tick_now) [micro-lock ~2 us, zero TrackingEngine._lock]
+        OUT->>OUT: OutputDispatcher.send_pose() [UDP / FT_SharedMem]
+    end
+
+    loop Win32 Polling (every 10 ms @ 100 Hz)
+        HK->>HK: GetAsyncKeyState / joyGetPosEx
+        opt Rising-Edge & Debounce >= 250 ms
+            HK->>ENG: recenter() / toggle_pause()
+        end
+    end
+
+    opt Browser Tab Open
+        WEB->>ENG: GET/PUT /api/config, /ws/telemetry (30 Hz)
+    end
+```
+
+### 3.1 Single-Slot Frame Buffer (`CameraCapture`): Why We Avoid `queue.Queue`
+
+Batch computer vision pipelines typically use a FIFO `queue.Queue(maxsize=N)` between producer and consumer. In Sim Racing head/eye tracking, **any FIFO queue is a fatal anti-pattern**:
+* If a transient OS spike causes inference to take 19 ms instead of 16.6 ms, a queue accumulates 1–3 stale frames. From that moment onward, the driver suffers **33–50 ms of permanent queuing delay** (visual *bufferbloat*).
+* Even draining a `Queue` with `get_nowait()` loops incurs needless node allocations, multiple mutex acquisitions, and `queue.Empty` exceptions.
+
+`CameraCapture` (`camera.py`) instead implements a **Single-Slot Atomic Overwrite Buffer** synchronized by `self._cond = threading.Condition(self._lock)`:
+1. The DirectShow driver is configured with `cv2.CAP_PROP_BUFFERSIZE = 1.0` and `MJPG` format (`_apply_capture_props`), minimizing kernel/UVC internal buffering.
+2. The `camera-capture` thread blocks on `cap.read()` **without holding any lock**. As soon as a frame is decoded and optionally mirrored (`cv2.flip`), it acquires `self._cond` for tens of nanoseconds and **overwrites the single slot**:
+   ```python
+   ts = time.perf_counter()
+   with self._cond:
+       self._frame_id += 1
+       self._latest = (self._frame_id, ts, frame)
+       self._frame_timestamps.append(ts)
+       self._cond.notify_all()
+   ```
+3. The `tracking-engine` thread waits via `wait_for_frame(last_frame_id, timeout_s=0.1)`: it wakes immediately on `notify_all()` as soon as `self._latest[0] != last_frame_id`. If an intermediate frame arrived while MediaPipe was processing the previous one, it is **dropped at zero cost** by overwriting the tuple reference, mathematically guaranteeing every vision cycle starts from the freshest physical instant possible.
+
+### 3.2 240 Hz Lock Isolation & Jitter Prevention
+
+The strictest requirement of the entire engine is that `output-240hz` (`TrackingEngine._output_loop`, period $T = 4.166\text{ ms}$) **must never suffer priority inversion or stall on disk I/O and HTTP requests**.
+
+If `_output_loop` acquired the main `TrackingEngine._lock`:
+* A REST `PUT /api/config` validating Pydantic models or updating subsystems would stall consecutive 240 Hz ticks.
+* Worse, `ProfileManager.save()` performs filesystem I/O (`write_text` to `.tmp` + `os.replace`, which on NTFS can take 2–15 ms). For this reason, even inside `TrackingEngine.update_config()`, `self.profiles.save(cfg_to_save)` is invoked **outside** `with self._lock:` on an immutable deep copy.
+
+Consequently, `_output_loop` is **completely isolated from `TrackingEngine._lock`**:
+* It reads `self._paused_flag` (scalar bool) and `self._cam_dims` (immutable `(int, int)` tuple swapped atomically by reference under the GIL).
+* It acquires `MotionInterpolator._lock` (non-reentrant `threading.Lock`): the critical section contains **exclusively arithmetic on lists of 6 native Python `float`s** (zero NumPy allocations, zero I/O, measured duration **< 5 µs**).
+* It acquires `OutputDispatcher._lock` (`threading.RLock`) to pack 48/92 bytes in memory and emit them over a non-blocking UDP socket / `mmap`.
+* It acquires the dedicated micro-lock `TrackingEngine._out_meta_lock` solely to append the timestamp into `self._output_times` (`deque(maxlen=120)`).
+
+### 3.3 Global Lock Hierarchy (Deadlock-Freedom)
+
+To mathematically guarantee zero deadlocks (no cycles in the lock-acquisition graph), all mutexes obey a strict top-down partial order:
+
+| Level | Lock | Type | Protected Scope | Allowed Nested Locks |
+| :---: | :--- | :---: | :--- | :--- |
+| **L1** | `HotkeyListener._learn_lock` | `Lock` | Mutual exclusion of `learn_next_binding` sessions | `HotkeyListener._lock` |
+| **L1** | `TrackingEngine._lock` | `RLock` | Pipeline state, active config, client counters, telemetry snapshot | `MotionInterpolator._lock`, `OutputDispatcher._lock`, `CameraCapture._lock`, `HotkeyListener._lock`, `_out_meta_lock` |
+| **L2** | `ProfileManager._lock` | `RLock` | Atomic JSON read/write in `profiles/` | *None* (filesystem leaf) |
+| **L2** | `CameraCapture._lock` / `_cond` | `Lock` + `Condition` | `_latest` slot, `_props_dirty` / `_reopen_needed`, `_frame_timestamps` | *None* (capture leaf) |
+| **L2** | `HotkeyListener._lock` | `RLock` | `_bindings` map, `_prev_down` state, `_learning` flag | *None* (hotkeys leaf) |
+| **L3** | `MotionInterpolator._lock` | `Lock` | 6DoF kinematic state (`_x`, `_v`, `_p0`, `_p1`, `_m0`, `_m1`) | *None* (ultra-fast 240 Hz leaf) |
+| **L3** | `OutputDispatcher._lock` | `RLock` | UDP socket and FreeTrack `mmap` handle | *None* (240 Hz output leaf) |
+| **L3** | `TrackingEngine._out_meta_lock` | `Lock` | Rolling `_output_times` window for output Hz measurement | *None* (Hz telemetry leaf) |
+
+> **Verifiable Invariant:** No **L2** or **L3** lock ever acquires `TrackingEngine._lock` (**L1**). Furthermore, heavy `FaceEyeLandmarker.process_frame()` inference and `cv2.imencode(".jpg")` run **outside** `TrackingEngine._lock`, ensuring `/ws/telemetry` reads never block on MediaPipe.
+
+---
+
+## 4. Computer Vision: Metric 6DoF Skull & Roll-Invariant Iris Geometry (`vision.py`)
+
+`vision.py` encapsulates simultaneous extraction of rigid 6DoF skull pose and normalized gaze direction from a single monocular RGB frame.
+
+### 4.1 MediaPipe Tasks `FaceLandmarker` in `RunningMode.VIDEO` & Monotonic Timestamps
+
+`FaceEyeLandmarker` uses the modern C++ **MediaPipe Tasks** API (`mediapipe.tasks.python.vision.FaceLandmarker`) with the float16 `face_landmarker.task` bundle (atomically downloaded on first launch by `ensure_model_downloaded` via `.task.tmp` + `os.replace`).
+
+Key configuration choices:
+* `running_mode=RunningMode.VIDEO`: unlike `IMAGE` (which re-runs the heavy BlazeFace *Face Detector* over the full frame on every call), `VIDEO` mode uses the bounding box projected from frame $k-1$ landmarks to crop frame $k$'s ROI, cutting latency to ~4 ms and dramatically reducing high-frequency eyelid/iris jitter.
+* `output_facial_transformation_matrixes=True` and `output_face_blendshapes=False`: disabling the 52 expressive blendshapes skips an entire MLP branch unnecessary for Sim Racing.
+
+**Strictly monotonic timestamp invariant:** MediaPipe's internal C++ `FlowLimiterCalculator` / `PacketCloner` raises a fatal `ValueError` in `VIDEO` mode if two frames arrive with equal or decreasing millisecond timestamps (which can happen at high FPS when two reads fall within $< 1\text{ ms}$ after integer truncation, or on synthetic test resets). `process_frame` enforces:
+
+$$t_{\text{ms}}^{(k)} = \max\!\left(\lfloor 1000 \cdot t_s^{(k)} \rfloor,\; t_{\text{ms}}^{(k-1)} + 1\right)$$
+
+implemented in `vision.py` (lines 132–133):
+```python
+ts_ms = max(int(timestamp_s * 1000.0), self._last_ts_ms + 1)
+self._last_ts_ms = ts_ms
+```
+
+### 4.2 Why `facial_transformation_matrixes` Beats `cv2.solvePnP`
+
+Many DIY head trackers extract 6 2D landmarks (nose tip, chin, eye corners, mouth corners) and run `cv2.solvePnP` on a generic 3D model. This suffers from two severe flaws in racing:
+1. **Coupling to facial expressions:** when the driver speaks on voice chat (Discord/TeamSpeak), breathes open-mouthed, or clenches their jaw under heavy braking, the chin and mouth corners shift downward, and `solvePnP` misinterprets jaw movement as a **false head Pitch** of several degrees.
+2. **Arbitrary Z-translation scale:** a 6-point heuristic model yields uncalibrated translational scale.
+
+MediaPipe instead solves a **weighted 3D Procrustes alignment over the full 468-vertex canonical mesh** (`CanonicalFaceModel`), assigning dominant weights to rigid cranial landmarks (nasal bridge, zygomatic arches, temples, eye canthi) and near-zero weights to mobile jaw, lips, and eyelids. The output is a metric $4 \times 4$ homogeneous matrix (with translation directly in **centimeters** in camera space):
+
+$$T_{\text{cam} \leftarrow \text{face}} = \begin{bmatrix} R & \vec{t} \\ \vec{0}^T & 1 \end{bmatrix} \in SE(3), \qquad R \in SO(3),\quad \vec{t} = \begin{bmatrix} t_x \\ t_y \\ t_z \end{bmatrix}\text{ (cm)}$$
+
+### 4.3 Mathematical Derivation of `_eye_metrics`: Roll-Invariant & Scale-Invariant Local Basis
+
+To extract pure eyeball rotation regardless of head tilt and distance from the camera, `FaceEyeLandmarker._eye_metrics` constructs an **intrinsic 2D Cartesian frame anchored to each eye socket**.
+
+```mermaid
+flowchart TD
+    L["p_left: Left Image Canthus (33 or 362)"] --> SPAN["Inter-Canthal Vector: span = p_right - p_left"]
+    R["p_right: Right Image Canthus (133 or 263)"] --> SPAN
+    SPAN --> NORM["Palpebral Width: L = ||span||_2"]
+    SPAN --> UX["Eye Horizontal Unit Vector: u_x = span / L"]
+    UX --> UY["Orthogonal Vertical Vector: u_y = (-u_x.y, u_x.x)"]
+    L --> C["Orbital Center: c = 0.5 * (p_left + p_right)"]
+    R --> C
+    C --> DELTA["Pupil Offset: delta = p_iris - c"]
+    IRIS["p_iris: Iris Center (468 or 473)"] --> DELTA
+    DELTA --> PROJ["Normalized Coords: dx = (delta . u_x)/L, dy = (delta . u_y)/L"]
+    NORM --> PROJ
+```
+
+#### Consistent Left-to-Right Landmark Ordering
+In image space (regardless of `flip_horizontal=True` or `False`), both eyes must share identical sign conventions for $dx$ (positive right in image) and $dy$ (positive down in image). Thus the 478-landmark indices in `vision.py` are ordered strictly **left-to-right in image space**:
+* **`_EYE_A = (33, 133, 159, 145, 468)`**: left image canthus `33` (subject's outer right), right image canthus `133` (inner), upper lid `159`, lower lid `145`, iris center `468`.
+* **`_EYE_B = (362, 263, 386, 374, 473)`**: left image canthus `362` (subject's inner left), right image canthus `263` (outer), upper lid `386`, lower lid `374`, iris center `473`.
+
+#### Analytical Formulation
+Let $\vec{p}_L, \vec{p}_R, \vec{p}_U, \vec{p}_D, \vec{p}_I \in \mathbb{R}^2$ be the pixel coordinates $(x \cdot W,\, y \cdot H)$ of left canthus, right canthus, upper lid, lower lid, and iris center.
+
+1. **Inter-canthal span & characteristic length:**
+   $$\vec{s} = \vec{p}_R - \vec{p}_L, \qquad L = \|\vec{s}\|_2$$
+   (with numerical guard $L < 10^{-6} \implies (0, 0, 0)$).
+2. **Right-handed 2D orthonormal basis attached to the eye:**
+   $$\vec{u}_x = \frac{\vec{s}}{L}, \qquad \vec{u}_y = \begin{bmatrix} -u_{x,y} \\ u_{x,x} \end{bmatrix}, \qquad \vec{u}_x \cdot \vec{u}_y = 0,\; \|\vec{u}_x\| = \|\vec{u}_y\| = 1$$
+3. **Inter-canthal center & relative iris displacement:**
+   $$\vec{c} = \frac{1}{2}(\vec{p}_L + \vec{p}_R), \qquad \vec{\delta} = \vec{p}_I - \vec{c}$$
+4. **Dimensionless normalized projection:**
+   $$dx = \frac{\vec{\delta} \cdot \vec{u}_x}{L}, \qquad dy = \frac{\vec{\delta} \cdot \vec{u}_y}{L}$$
+
+#### Proof of Dual Invariance (Head Roll + Z Distance)
+If the driver tilts their head by a Roll angle $\phi$ around the optical axis and leans closer/farther from the webcam by a perspective scale factor $\kappa > 0$, every 2D vector in the image plane undergoes the similarity transform $\vec{v}' = \kappa R_{2D}(\phi)\vec{v}$ with $R_{2D}(\phi) \in SO(2)$:
+* The new span length is $L' = \|\kappa R_{2D}(\phi)\vec{s}\|_2 = \kappa L$.
+* The unit vectors co-rotate: $\vec{u}'_x = R_{2D}(\phi)\vec{u}_x$ and $\vec{u}'_y = R_{2D}(\phi)\vec{u}_y$.
+* Since the dot product is invariant under orthogonal rotations:
+  $$dx' = \frac{(\kappa R_{2D}(\phi)\vec{\delta}) \cdot (R_{2D}(\phi)\vec{u}_x)}{\kappa L} = \frac{\kappa (\vec{\delta} \cdot \vec{u}_x)}{\kappa L} = dx$$
+  (and similarly $dy' = dy$). Therefore `(iris_rx, iris_ry)`—computed as the binocular average $\frac{1}{2}(dx_A + dx_B)$ and $\frac{1}{2}(dy_A + dy_B)$ to reduce noise variance by $\sqrt{2}$—are **mathematically invariant to both head Roll tilt and torso lean toward the steering wheel**.
+
+5. **Eye Aspect Ratio (EAR):**
+   $$\text{EAR} = \frac{\|\vec{p}_U - \vec{p}_D\|_2}{L}, \qquad \overline{\text{EAR}} = \frac{1}{2}(\text{EAR}_A + \text{EAR}_B)$$
+   EAR is likewise normalized by $L$, staying constant (~0.25–0.32 when eyes are open) across seating distances.
+
+---
+
+## 5. 3D Linear Algebra, $SO(3)$ Axis Decoupling & Gaze Calibration (`calibration.py`)
+
+`calibration.py` transforms raw camera-space poses into physically decoupled cockpit coordinates and maps iris ratios to gaze angles $(\text{Yaw}, \text{Pitch})$.
+
+### 5.1 1.5s Startup Auto-Calibration, Robust Median & SVD Projection onto $SO(3)$
+
+On startup (`CalibrationState.AUTO_CALIBRATING`), `CalibrationManager.feed_startup_sample` maintains a sliding window of `_StartupSample` entries (up to `1.25 * startup_duration_s`, default $1.5\text{ s}$, minimum 15 frames):
+
+1. **Sliding-window stillness check:** across all frames in the window, per-axis standard deviations of Euler angles and 3D translation are computed:
+   $$\sigma_{\text{ang}} = \max_{j \in \{\psi,\theta,\phi\}} \operatorname{std}(\text{euler}_j), \qquad \sigma_{\text{pos}} = \max_{k \in \{x,y,z\}} \operatorname{std}(t_k)$$
+   If $\sigma_{\text{ang}} > \text{stability\_deg\_threshold}$ ($2.5^\circ$) or $\sigma_{\text{pos}} > \text{stability\_cm\_threshold}$ ($1.5\text{ cm}$), the driver is still settling in the seat: older samples are trimmed down to the latest 10 (`self.progress = 0.25`) until the head stabilizes.
+2. **Robust median estimation:** neutral translation $\vec{t}_0$, iris center $\vec{\text{iris}}_0$, and eyelid opening $\text{ear}_0$ (filtered to open-eye frames $\text{ear} > 0.08$) use the **median** (`np.median`), making zeroing immune to a single blink or outlier spike during the 1.5s window.
+3. **SVD projection of mean rotation onto $SO(3)$:** the element-wise arithmetic mean $\bar{R} = \frac{1}{N}\sum_{i=1}^N R_i$ of rotation matrices **no longer belongs to $SO(3)$** ($\bar{R}^T \bar{R} \neq I$). `orthogonalize_rotation` finds the closest proper rotation matrix in Frobenius norm ($\arg\min_{R \in SO(3)} \|R - \bar{R}\|_F$, Wahba/Kabsch problem) via Singular Value Decomposition $\bar{R} = U \Sigma V^T$:
+
+$$R_0 = U \begin{bmatrix} 1 & 0 & 0 \\ 0 & 1 & 0 \\ 0 & 0 & \operatorname{sgn}(\det(U V^T)) \end{bmatrix} V^T \in SO(3)$$
+
+where the $(3,3)$ sign term prevents improper reflections ($\det = -1$, $O(3) \setminus SO(3)$).
+
+### 5.2 Cross-Axis Decoupling: Why a Tilted Webcam Causes Parasitic Roll & How $R_0^T$ Cancels It
+
+In 95% of Sim Racing rigs, the webcam is not at eye level (where the center of the monitor sits), but **perched on top of the monitor tilted downward by $\alpha \approx 15^\circ\text{--}25^\circ$** (or mounted below the monitor tilted upward).
+
+#### The Geometric Problem
+Suppose the camera is pitched down by $\alpha$ and the driver performs a **pure Yaw rotation of angle $\psi$ around their own vertical neck axis** ($\vec{y}_{\text{head}}$):
+* In camera coordinates, the driver's neck axis is not $\vec{y}_{\text{cam}}$, but lies in the $YZ$ plane tilted by $\alpha$: $\vec{n}_{\text{cam}} = [0,\, \cos\alpha,\, \sin\alpha]^T$.
+* Rotating around $\vec{n}_{\text{cam}}$ produces a $\psi \cos\alpha$ component around $\vec{y}_{\text{cam}}$ (Yaw) **plus a parasitic $\psi \sin\alpha$ component around $\vec{z}_{\text{cam}}$ (Roll)!**
+* Naively subtracting raw Euler angles ($\psi_{\text{cam}} - \psi_0,\, \theta_{\text{cam}} - \theta_0,\, \phi_{\text{cam}} - \phi_0$) means turning your head $30^\circ$ toward an apex with a $20^\circ$-tilted webcam falsely tilts the cockpit horizon by $30^\circ \sin(20^\circ) \approx \mathbf{10.3^\circ}$ of Roll.
+
+#### The $SO(3)$ Solution (`compute_relative_head_pose`)
+During neutral calibration, $R_0$ already encodes the exact orientation of the anatomical skull frame relative to the tilted webcam frame. Left-multiplying by $R_0^T = R_0^{-1}$ (plus optional fine horizon trim $R_{\text{offset}} = R_y(\psi_{\text{off}}) R_x(\theta_{\text{off}})$):
+
+$$R_{\text{basis}} = R_{\text{offset}}\, R_0^T$$
+
+$$R_{\text{rel}} = R_{\text{basis}}\, R_{\text{curr}} = R_{\text{offset}}\, R_0^T\, R_{\text{curr}}$$
+
+$$\vec{t}_{\text{rel}} = R_{\text{basis}}\, (\vec{t}_{\text{curr}} - \vec{t}_0) = R_{\text{offset}}\, R_0^T\, (\vec{t}_{\text{curr}} - \vec{t}_0)$$
+
+Since a driver rotation around their anatomical axis $\vec{u}_{\text{head}}$ writes in camera space as $R_{\text{curr}} = R_0 R_{\text{head}}(\vec{u}_{\text{head}}, \psi)$, left-multiplying by $R_0^T$ yields:
+
+$$R_0^T R_{\text{curr}} = R_0^T R_0 R_{\text{head}}(\vec{u}_{\text{head}}, \psi) = R_{\text{head}}(\vec{u}_{\text{head}}, \psi)$$
+
+The physical webcam tilt $R_0$ **cancels algebraically** on both rotations and translation $\vec{t}_{\text{curr}} - \vec{t}_0$ (so leaning forward toward the windshield produces pure $Z$ zoom without false vertical $Y$ drop).
+
+#### Intrinsic `Y-X-Z` Tait-Bryan Decomposition
+From $R_{\text{rel}}$, final angles $(\psi, \theta, \phi) = (\text{Yaw}, \text{Pitch}, \text{Roll})$ are extracted in `rotation_matrix_to_euler_deg` using intrinsic `Y-X-Z` factorization:
+
+$$R_{\text{rel}} = R_y(\psi)\, R_x(\theta)\, R_z(\phi)$$
+
+$$\theta = \arcsin(\operatorname{clamp}(-R_{1,2},\, -1,\, 1))$$
+
+$$\text{if } |\cos\theta| > 10^{-5}: \quad \psi = \operatorname{atan2}(R_{0,2},\, R_{2,2}), \quad \phi = \operatorname{atan2}(R_{1,0},\, R_{1,1})$$
+
+$$\text{else (Gimbal Lock } \theta \approx \pm 90^\circ\text{):} \quad \psi = \operatorname{atan2}(-R_{2,0},\, R_{0,0}), \quad \phi = 0$$
+
+Choosing `Y-X-Z` places the Gimbal Lock singularity at $\text{Pitch} = \pm 90^\circ$ (staring straight at the ceiling or floor), unreachable while driving, keeping Yaw and Roll smooth across the entire horizontal sweep.
+
+### 5.3 Standardized 5-Point Ridge Regression (`fit_5point_gaze`)
+
+Without 5-point calibration (`gaze_matrix is None`), `map_iris_to_degrees` applies decoupled default gains (`default_eye_gain_yaw = 140.0`, `default_eye_gain_pitch = 110.0` °/unit) to $(dx, dy) = (\text{iris}_{rx} - \text{iris}_{0,x},\, \text{iris}_{ry} - \text{iris}_{0,y})$.
+
+The 5-Point Wizard samples $(dx_i, dy_i)$ at center $(0, 0)$ and 4 corners $(\pm \frac{\text{FOV}_H}{2},\, \pm \frac{\text{FOV}_V}{2})$ and fits an **affine matrix $M \in \mathbb{R}^{2 \times 3}$**:
+
+$$\begin{bmatrix} \psi_{\text{eye}} \\ \theta_{\text{eye}} \end{bmatrix} = M \begin{bmatrix} 1 \\ dx \\ dy \end{bmatrix}$$
+
+#### Why Anisotropic Column Standardization Is Necessary
+Anatomically and perspectively, vertical normalized iris excursion $dy$ (often $\pm 0.025$ units, partially occluded by the upper eyelid when looking down) is **2–3× smaller** than horizontal excursion $dx$ ($\pm 0.07$ units). Unscaled Ridge regression $(X^T X + \lambda I)^{-1} X^T Y$ would either over-penalize Pitch (since $\sum dy_i^2 \ll \sum dx_i^2$) or explode vertical gain when eyelids squint.
+
+`fit_5point_gaze` (`calibration.py`, lines 297–307) resolves conditioning in three steps:
+1. **Standardization with physiological anti-degeneracy floors:**
+   $$s_x = \max(\operatorname{std}(dx),\, 0.015), \qquad s_y = \max(\operatorname{std}(dy),\, 0.012)$$
+   $$X_s = \begin{bmatrix} 1 & dx_1 / s_x & dy_1 / s_y \\ \vdots & \vdots & \vdots \\ 1 & dx_N / s_x & dy_N / s_y \end{bmatrix}$$
+2. **Isotropic Tikhonov solve in standardized space ($\lambda = 10^{-3}$, near-free bias $10^{-8}$):**
+   $$\Lambda = \operatorname{diag}(10^{-8},\; \lambda,\; \lambda), \qquad W = (X_s^T X_s + \Lambda)^{-1} X_s^T Y \in \mathbb{R}^{3 \times 2}$$
+3. **De-standardization & Safety Clamp:**
+   $$W_{1,:} \leftarrow \frac{W_{1,:}}{s_x}, \qquad W_{2,:} \leftarrow \frac{W_{2,:}}{s_y}, \qquad M = W^T \in \mathbb{R}^{2 \times 3}$$
+   Linear gains $M_{:, 1:3}$ are clipped to **`[-450.0, 450.0]` °/unit** (`np.clip`), while `has_extreme_gaze_gain(config, limit=450.0)` triggers the `gaze_high_gain_warn` diagnostic in the Web UI if any gain saturates.
+
+---
+
+## 6. Signal Processing, $C^1$ Deadzones & Pre-Curve Fusion (`filters.py`, `fusion.py`)
+
+### 6.1 Discrete Equations of the 1€ Filter (`OneEuroFilter`)
+
+A fixed-cutoff RC low-pass filter forces an impossible compromise in Sim Racing: a low cutoff ($0.8\text{ Hz}$) kills pixel jitter on straights but adds $>120\text{ ms}$ phase lag when turning toward an apex; a high cutoff ($5\text{ Hz}$) feels snappy but shakes the camera.
+
+The **Casiez et al. 1€ Filter** (`OneEuroFilter` in `filters.py`) adapts the cutoff frequency $f_c$ dynamically at every sample $k$ proportionally to the signal's filtered velocity:
+
+1. **Exponential smoothing factor for step $\Delta t_k = \max(t_k - t_{k-1},\, 10^{-4})$:**
+   $$\tau(f) = \frac{1}{2\pi \max(f, 10^{-4})}, \qquad \alpha(\Delta t, f) = \frac{1}{1 + \frac{\tau(f)}{\Delta t}}$$
+2. **Filtered first-derivative estimate (fixed cutoff $f_{c,d} = \text{d\_cutoff}$):**
+   $$\dot{x}_k = \frac{x_k - \hat{x}_{k-1}}{\Delta t_k}, \qquad \hat{\dot{x}}_k = \alpha(\Delta t_k, f_{c,d})\,\dot{x}_k + \big(1 - \alpha(\Delta t_k, f_{c,d})\big)\,\hat{\dot{x}}_{k-1}$$
+3. **Adaptive cutoff & state update:**
+   $$f_{c,k} = f_{c,\min} + \beta \, |\hat{\dot{x}}_k|$$
+   $$\hat{x}_k = \alpha(\Delta t_k, f_{c,k})\,x_k + \big(1 - \alpha(\Delta t_k, f_{c,k})\big)\,\hat{x}_{k-1}$$
+
+`PoseFusionPipeline` instantiates **8 independent 1€ filters**: 6 for head axes (`_head_filters`) and 2 for eye gaze (`_eye_filters`).
+
+### 6.2 $C^1$ Deadzone Continuity (`soft_deadzone` & `_radial_eye_deadzone`)
+
+A classic linear "hard-knee" deadzone ($f_{C^0}(x) = \max(0, |x| - d)\operatorname{sgn}(x)$) is position-continuous ($C^0$) but has a **first-derivative jump** at $|x| = d$ ($f'_{C^0}(d^-) = 0 \neq f'_{C^0}(d^+) = 1$). Amplified by curve gain (e.g. `2.8` on Yaw), this causes a noticeable **stick-slip jump** when leaving center.
+
+`soft_deadzone(value, deadzone, knee_ratio=0.5)` inserts a parabolic transition knee of width $k = \max(10^{-6},\, 0.5 \cdot d)$ for $u = |x| - d > 0$:
+
+$$f(x) = \operatorname{sgn}(x) \cdot \begin{cases} 0 & \text{if } |x| \le d \\[6pt] \dfrac{u^2}{2k} & \text{if } 0 < u < k \\[8pt] u - \dfrac{k}{2} & \text{if } u \ge k \end{cases}$$
+
+At $|x| = d$, $f(d) = 0$ and $f'(d^+) = 0$ (**zero-slope departure from center**); at $u = k$, both value and slope match $u - k/2$ ($C^1$ continuity). For eye gaze (`_radial_eye_deadzone`), `soft_deadzone` is applied **radially on Euclidean norm** $r = \sqrt{\psi_e^2 + \theta_e^2}$ to avoid an unnatural axial "dead cross" on diagonal glances.
+
+### 6.3 Adaptive `BlinkGate` & Cubic `FaceLossSmoother`
+
+* **`BlinkGate` (`filters.py`):** during a blink (~100–180 ms), the descending eyelid pushes iris landmarks `468`/`473` downward (false vertical spike up to $15^\circ$). When $\text{EAR} < \max(0.12,\; \text{EAR}_{\text{base}} \cdot \text{ratio\_threshold})$, `BlinkGate` freezes `_last_valid_gaze` for `blink_hold_ms` (`150 ms`). When eyes are clearly open ($\text{EAR} > 1.15 \cdot \text{EAR}_{\text{th}}$), the baseline tracks ambient lighting via IIR: $\text{EAR}_{\text{base}} \leftarrow 0.98\,\text{EAR}_{\text{base}} + 0.02\,\text{EAR}$.
+* **`FaceLossSmoother` (`filters.py`):** holds the last valid 6DoF pose for `HOLD_S = 0.15 s` (masking 1–5 frame dropouts), then smoothly decays all 6 axes to zero over `return_duration_s` (`1.0 s`) via a **cubic Hermite smoothstep** $\gamma(\alpha) = \alpha^2(3 - 2\alpha)$.
+
+### 6.4 Pre-Fusion Inversion Architecture & Legacy Profile Migration
+
+Applying a single `invert` flag *after* summing head and eyes fails when head and eye directions have opposite signs in a simulator's coordinate convention. In `PoseFusionPipeline.process`:
+
+$$h_i^{\pm} = (-1)^{\text{curves}[i].\text{invert}} \, \hat{h}_i \quad (i \in \{0..5\})$$
+
+$$e_{\psi}^{\pm} = (-1)^{\text{eye\_invert\_yaw}} \, \operatorname{clamp}(\tilde{\psi}_e, \pm \psi_{e,\max}), \qquad e_{\theta}^{\pm} = (-1)^{\text{eye\_invert\_pitch}} \, \operatorname{clamp}(\tilde{\theta}_e, \pm \theta_{e,\max})$$
+
+$$u_{\psi} = h_{\psi}^{\pm} + w_{\psi}\, e_{\psi}^{\pm}, \qquad u_{\theta} = h_{\theta}^{\pm} + w_{\theta}\, e_{\theta}^{\pm}$$
+
+Then `AxisResponseCurve.apply(fused_pre[i], curves[i], apply_invert=False)` evaluates the odd power curve (`REFERENCE_SPAN = 25.0`, `norm <= 4.0`). A `@model_validator(mode="before")` (`TrackerConfig._migrate_legacy_eye_inversion` in `config.py`) transparently migrates older JSON profiles lacking `eye_invert_yaw`/`eye_invert_pitch` by inheriting `curves.yaw.invert`/`curves.pitch.invert` once.
+
+---
+
+## 7. 240 Hz Upsampling Engine & Windows Kernel Timers (`interpolator.py`, `engine.py`)
+
+### 7.1 Diagnosing *Sample-and-Hold* on High-Refresh Monitors
+
+A webcam delivers frames every $16.67\text{ ms}$ (60 FPS) or $33.33\text{ ms}$ (30 FPS if `auto_exposure` lengthens shutter time in dim rooms), while the simulator renders at **120–240 FPS** ($4.17\text{--}8.33\text{ ms}$). Sending poses only on webcam arrival (*sample-and-hold*, `mode="off"`) freezes the virtual camera for 4–8 monitor frames before stepping abruptly, causing visible A-pillar *judder*. `MotionInterpolator` decouples `push_target()` from `step()` running at **240 Hz**.
+
+### 7.2 `spring` Mode: Exact Analytical `SmoothCD` + Exponentially Decaying Micro-Prediction
+
+Default `spring` mode integrates a **critically damped** ($\zeta = 1$) 2nd-order spring-damper $\ddot{x} + 2\omega\dot{x} + \omega^2(x - x_{\text{target}}) = 0$ via its **exact closed-form analytical solution** (unconditionally stable for any $\Delta t$, sharing one `math.exp(-omega * dt)` across all 6 axes):
+
+$$d_0 = x_n - x_{\text{target}}, \qquad c = (v_n + \omega\, d_0)\,\Delta t, \qquad E = e^{-\omega \Delta t}$$
+
+$$v_{n+1} = (v_n - \omega\, c)\, E, \qquad x_{n+1} = x_{\text{target}} + (d_0 + c)\, E$$
+
+To prevent *stop-and-go* pulsing if `auto_exposure` drops webcam cadence to 25 FPS ($\Delta t_{\text{cam}} = 40\text{ ms}$), `push_target` tracks $\Delta t_{\text{cam}}$ via IIR ($\Delta t_{\text{cam}} \leftarrow 0.8\,\Delta t_{\text{cam}} + 0.2\,\operatorname{clamp}(\Delta t_s, 0.004, 0.100)$) and enforces $\tau_{\text{eff}} = \max(\text{smooth\_time\_ms}/1000,\; 1.15\,\Delta t_{\text{cam}})$ with $\omega = 2 / \tau_{\text{eff}}$. An optional micro-prediction (`prediction_ms = 4.0 ms`) decays exponentially to zero within $2\,\Delta t_{\text{cam}}$ (`lead = T_pred * exp(-age / max(cam_dt, 0.012))`) and clamps offset to `[-12.0, +12.0]`.
+
+### 7.3 `hermite` Mode: Zero-Overshoot Monotone Cubic Splines
+
+For exact point-to-point interpolation at the cost of **+1 webcam frame ($\Delta t_{\text{cam}}$) of structural latency**, `hermite` evaluates cubic Hermite basis polynomials on $u \in [0, 1]$ with Fritsch-Carlson-inspired monotone tangent clamping (`_clamp_monotone_tangent`: zero tangent on reversal/plateau, otherwise $|m| \le 2.5|\Delta|$), guaranteeing **zero overshoot**.
+
+| Mode | Added Latency | Overshoot | Variable-FPS Behavior | Ideal Use Case |
+| :--- | :---: | :---: | :--- | :--- |
+| **`spring` (Default)** | **~0 ms** (compensated by `prediction_ms`) | None ($\zeta = 1$, clamped prediction) | Self-adapting ($\tau_{\text{eff}} \ge 1.15\,\Delta t_{\text{cam}}$) | Competitive GT / Formula / Rally |
+| **`hermite`** | $+1\,\Delta t_{\text{cam}}$ (16–33 ms) | **Mathematically 0** (monotone tangents) | Exact at sampled nodes | Relaxed driving / Truck Sim / Streaming |
+| **`off`** | 0 ms | 0 | *Sample-and-hold* steps | Raw debug or external OpenTrack filter |
+
+### 7.4 Beating the Windows 11 Scheduler / EcoQoS (`_HighResPeriodicTimer`)
+
+A naive `time.sleep(1/240)` on Windows 10/11 degrades to **15.625 ms (64 Hz)** as soon as a fullscreen DirectX game runs in foreground (Windows 11 EcoQoS background throttling + per-process timer isolation). SimSight solves this in `engine.py` using:
+1. `_elevate_process_priority()`: `SetPriorityClass(GetCurrentProcess(), 0x00008000)` (`ABOVE_NORMAL_PRIORITY_CLASS`).
+2. `_HighResPeriodicTimer`: creates an NT kernel high-resolution waitable timer via `CreateWaitableTimerExW(None, None, 0x00000002, 0x1F0003)` (`CREATE_WAITABLE_TIMER_HIGH_RESOLUTION`), scheduling relative deadlines in 100 ns units (`SetWaitableTimer` + `WaitForSingleObject`, with `winmm.timeBeginPeriod(1)` fallback) at **0% busy-wait CPU**.
+3. **Phase-locked deadline loop:** `next_deadline += period` (eliminating cumulative timer drift), sustaining **239.9 – 240.0 Hz** under fullscreen DirectX load.
+
+---
+
+## 8. Zero-Allocation Output Protocols & Win32 Input (`outputs.py`, `hotkeys.py`)
+
+### 8.1 OpenTrack UDP vs Zero-Allocation FreeTrack 2.0 Shared Memory
+
+At 240 Hz, `OutputDispatcher.send_pose` executes **864,000 times per hour**:
+* **`OpenTrackUdpSender`:** non-blocking `AF_INET`/`SOCK_DGRAM` socket packing a precompiled `struct.Struct("<6d")` (**48 bytes**, cm & degrees) to `127.0.0.1:4242` — **100% Anti-Cheat Safe** (zero process injection).
+* **`FreeTrackSharedMemorySender`:** pre-allocates `self._data = FreeTrackData()` (**92 bytes**, mm & radians, populating both filtered and `Raw*` fields + 32-bit `DataID`) once in `__init__`, mutates fields in-place, and writes via **`shm.write(memoryview(self._data))`** (zero intermediate `bytes` allocations or GC pressure).
+
+### 8.2 100 Hz Native Win32 Global Polling (`hotkeys.py`)
+
+Third-party `SetWindowsHookEx` (`WH_KEYBOARD_LL`) libraries trigger Anti-Cheat flags (EAC/BattlEye) and ignore DirectInput steering wheels. `HotkeyListener` polls at **100 Hz** (`0.01 s`) using `user32.GetAsyncKeyState` (`KEY:<vk>`) and `winmm.joyGetPosEx` (`JOY:<joy_id>:<btn_idx>`, `JOY_RETURNBUTTONS = 0x0080`) with an explicit **13×`c_uint32` (`52`-byte) 64-bit-safe `JOYINFOEX` struct**, per-tick `joy_cache`, `250 ms` rising-edge debounce, and an O(1) bit-isolation *Learn Mode* (`(newly_pressed & -newly_pressed).bit_length() - 1`) that suppresses mouse clicks and re-syncs state before exiting.
+
+---
+
+## 9. Zero-Build Web UI & Calibration Guard (`server.py`, `web/`)
+
+* **Zero-Build Frontend:** `index.html`, `app.js`, and `styles.css` use Vanilla ES2022 + HTML5 2D Canvas (no Node/Webpack step), 90 ms debounced `PUT /api/config` saves, and `asyncio.to_thread(...)` offloading in `server.py` for `/api/cameras`, `/api/calibration/5point/sample`, and `/api/hotkeys/learn` so `/ws/telemetry` stays locked at **30 Hz**.
+* **Bit-Accurate Curve Parity:** `softDeadzoneC1()` and `evalAxisCurve()` in `app.js` mirror `filters.py` identically so the live amber telemetry dot sits directly on the Canvas curve at 0 ms network lag.
+* **5-Point Wizard State Machine & Head-Stillness Guard (`start5PointWizard`):** enters fullscreen with a blocking briefing (`waitForWizardBriefing`), resets & recenters on `Space`/`Enter`, and checks `latestTelemetry.raw_head` every 80 ms with a **Schmitt-trigger hysteresis (`5.5°` warn / `4.5°` clear)**—pausing sampling and displaying a warning directly on the target dot if the driver turns their head instead of moving only their eyes.
+
+---
+
+## 10. Quick Guide to Extending the Codebase
+
+1. **New Filter / DSP Stage:** add typed fields to `FilterConfig` (`config.py`), implement a stateless/stateful I/O-free class with `configure()`, `reset()`, `update()` (`filters.py`), wire into `PoseFusionPipeline` (`fusion.py`), and bind sliders in `index.html` + `app.js`.
+2. **New Output Protocol (e.g. vJoy, TrackIR `NPClient`, SimConnect):** add toggles to `OutputConfig` (`config.py`), implement a zero-allocation sender (`set_enabled`, `send`, `close`) in `outputs.py`, and register it in `OutputDispatcher` (automatically driven at 240 Hz by `_output_loop`).
+3. **New Vision Backend (e.g. ONNX Runtime DirectML/CUDA or IR Camera):** implement `process_frame(frame_bgr, timestamp_s) -> VisionResult` and `close()` matching the `VisionResult` contract (`vision.py`), and select it in `TrackingEngine.start()` (`engine.py`). All downstream 3D math, filters, and 240 Hz upsampling remain unchanged.
+
+---
+
+<a id="architettura-completa-in-italiano"></a>
+
+## 🇮🇹 Architettura Completa in Italiano
+
+Questo documento descrive in dettaglio l'architettura interna, i modelli matematici e le scelte di ingegneria dei sistemi di **SimSight** (`simsight-tracker`), il sistema di tracciamento combinato **Testa (6DoF) + Sguardo (2DoF)** a bassissima latenza progettato in Italia per simulatori di guida su Windows.
 
 ---
 

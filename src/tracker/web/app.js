@@ -1,12 +1,14 @@
 "use strict";
 
+const { t, applyTranslations, getLanguage } = window.SimSightI18n;
+
 const AXES_META = [
-  { key: "yaw", label: "Yaw (°)", max: 80 },
-  { key: "pitch", label: "Pitch (°)", max: 50 },
-  { key: "roll", label: "Roll (°)", max: 35 },
-  { key: "x", label: "X Lat (cm)", max: 30 },
-  { key: "y", label: "Y Vert (cm)", max: 20 },
-  { key: "z", label: "Z Zoom (cm)", max: 30 },
+  { key: "yaw", labelKey: "axis_yaw", max: 80 },
+  { key: "pitch", labelKey: "axis_pitch", max: 50 },
+  { key: "roll", labelKey: "axis_roll", max: 35 },
+  { key: "x", labelKey: "axis_x", max: 30 },
+  { key: "y", labelKey: "axis_y", max: 20 },
+  { key: "z", labelKey: "axis_z", max: 30 },
 ];
 
 let appConfig = null;
@@ -48,7 +50,7 @@ function buildAxesBars() {
   host.innerHTML = AXES_META.map(
     (a) => `
     <div class="axis-bar-row">
-      <span>${a.label}</span>
+      <span data-i18n="${a.labelKey}">${t(a.labelKey)}</span>
       <div class="axis-track">
         <div class="axis-center-line"></div>
         <div id="bar_${a.key}" class="axis-fill" style="left:50%;width:0%"></div>
@@ -56,6 +58,12 @@ function buildAxesBars() {
       <span id="val_out_${a.key}" class="axis-val">0.0</span>
     </div>`
   ).join("");
+}
+
+function refreshDynamicLanguageUI() {
+  el("btnTogglePreview").textContent = previewEnabled ? t("btn_preview_off") : t("btn_preview_on");
+  if (appConfig) syncControlsFromConfig();
+  if (latestTelemetry) updateTelemetryUI(latestTelemetry);
 }
 
 function applyStatusPayload(status) {
@@ -97,8 +105,8 @@ function syncControlsFromConfig() {
   el("cal_fov_v").value = c.calibration.calib_screen_fov_v_deg;
   el("val_fov_v").textContent = Math.round(c.calibration.calib_screen_fov_v_deg);
   el("gazeMatrixPreview").textContent = c.calibration.gaze_matrix
-    ? `Matrice 5-Punti attiva: ${JSON.stringify(c.calibration.gaze_matrix)}`
-    : "Nessuna matrice 5 punti salvata (uso guadagno default).";
+    ? t("gaze_matrix_active", { matrix: JSON.stringify(c.calibration.gaze_matrix) })
+    : t("gaze_matrix_none");
 
   // Camera
   el("cam_device").value = String(c.camera.device_index);
@@ -326,29 +334,29 @@ function updateTelemetryUI(t) {
 
   const pill = el("statusPill");
   if (t.paused) {
-    pill.textContent = "IN PAUSA";
+    pill.textContent = t("status_paused");
     pill.className = "pill pill-warn";
   } else if (t.calibration_state === "AUTO_CALIBRATING") {
-    pill.textContent = `AUTOTARATURA ${Math.round((t.calibration_progress || 0) * 100)}%`;
+    pill.textContent = t("status_autocal", { pct: Math.round((t.calibration_progress || 0) * 100) });
     pill.className = "pill pill-warn";
   } else if (!t.face_detected) {
-    pill.textContent = "VOLTO NON RILEVATO";
+    pill.textContent = t("status_no_face");
     pill.className = "pill pill-err";
   } else {
-    pill.textContent = "IN TRACCIAMENTO";
+    pill.textContent = t("status_tracking");
     pill.className = "pill pill-ok";
   }
 
   const blink = el("blinkPill");
   if (t.blink_active) {
-    blink.textContent = "BLINK HOLD";
+    blink.textContent = t("blink_hold");
     blink.className = "pill pill-warn";
   } else {
-    blink.textContent = "OCCHI OK";
+    blink.textContent = t("blink_ok");
     blink.className = "pill pill-muted";
   }
 
-  el("gazeCalStatus").textContent = t.gaze_calibrated ? "Sguardo: 5-Punti OK" : "Sguardo: Default";
+  el("gazeCalStatus").textContent = t.gaze_calibrated ? t("gaze_5pt_ok") : t("gaze_default");
   el("gazeCalStatus").className = t.gaze_calibrated ? "pill pill-ok" : "pill pill-muted";
 
   const banner = el("autoCalBanner");
@@ -363,7 +371,7 @@ function updateTelemetryUI(t) {
   el("lowFpsBanner").classList.toggle("hidden", !t.low_fps_auto_exposure_warn);
   el("gazeGainWarn").classList.toggle("hidden", !t.gaze_high_gain_warn);
 
-  el("btnPause").textContent = t.paused ? "RIPRENDI" : "PAUSA";
+  el("btnPause").textContent = t.paused ? t("btn_resume") : t("btn_pause");
 
   AXES_META.forEach((a) => {
     const val = (t.output && t.output[a.key]) || 0;
@@ -401,6 +409,11 @@ function connectWebSocket() {
 }
 
 function bindEvents() {
+  el("langSelect").addEventListener("change", (e) => {
+    applyTranslations(e.target.value);
+    refreshDynamicLanguageUI();
+  });
+
   el("btnRecenter").addEventListener("click", async () => {
     const res = await apiJson("/api/recenter", { method: "POST" });
     updateTelemetryUI(res.telemetry);
@@ -432,12 +445,12 @@ function bindEvents() {
       img.src = `/api/video.mjpg?t=${Date.now()}`;
       img.classList.remove("hidden");
       off.classList.add("hidden");
-      el("btnTogglePreview").textContent = "Spegni Preview Video";
+      el("btnTogglePreview").textContent = t("btn_preview_off");
     } else {
       img.src = "";
       img.classList.add("hidden");
       off.classList.remove("hidden");
-      el("btnTogglePreview").textContent = "Riattiva Preview Video";
+      el("btnTogglePreview").textContent = t("btn_preview_on");
     }
   });
 
@@ -446,14 +459,14 @@ function bindEvents() {
     applyStatusPayload(await apiJson(`/api/profiles/${encodeURIComponent(e.target.value)}/load`, { method: "POST" }));
   });
   el("btnNewProfile").addEventListener("click", async () => {
-    const name = prompt("Nome del nuovo profilo (es. ACC_GT3, iRacing_F3):");
+    const name = prompt(t("prompt_new_profile"));
     if (!name) return;
     applyStatusPayload(await apiJson(`/api/profiles/${encodeURIComponent(name)}/save`, { method: "POST" }));
   });
   el("btnDelProfile").addEventListener("click", async () => {
     const name = el("profileSelect").value;
-    if (name === "default") return alert("Il profilo default non può essere eliminato.");
-    if (!confirm(`Eliminare il profilo "${name}"?`)) return;
+    if (name === "default") return alert(t("alert_del_default"));
+    if (!confirm(t("confirm_del_profile", { name }))) return;
     applyStatusPayload(await apiJson(`/api/profiles/${encodeURIComponent(name)}`, { method: "DELETE" }));
   });
 
@@ -470,10 +483,7 @@ function bindEvents() {
       document.querySelectorAll(".axis-btn").forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
       selectedAxis = btn.dataset.axis;
-      AXES_META.forEach((a) => {
-    el(`inv_head_${a.key}`).checked = Boolean(c.curves[a.key].invert);
-  });
-  syncSelectedAxisControls();
+      syncSelectedAxisControls();
       drawCurveCanvas();
     });
   });
@@ -494,16 +504,16 @@ function bindEvents() {
   async function learnHotkey(action) {
     const box = el("learnStatus");
     box.classList.remove("hidden");
-    box.textContent = "In ascolto... premi un tasto sulla tastiera o un pulsante sul volante entro 5 secondi!";
+    box.textContent = t("learn_listening");
     const res = await apiJson("/api/hotkeys/learn", {
       method: "POST",
       body: JSON.stringify({ action, timeout_s: 5.0 }),
     });
     if (res.captured && res.status) {
-      box.textContent = `Assegnato: ${res.label} (${res.binding})`;
+      box.textContent = t("learn_assigned", { label: res.label, binding: res.binding });
       applyStatusPayload(res.status);
     } else {
-      box.textContent = "Nessun tasto o pulsante rilevato entro 5 secondi.";
+      box.textContent = t("learn_timeout");
     }
   }
   el("btnLearnRecenter").addEventListener("click", () => learnHotkey("recenter"));
@@ -694,15 +704,12 @@ async function start5PointWizard() {
   const halfH = appConfig.calibration.calib_screen_fov_h_deg / 2.0;
   const halfV = appConfig.calibration.calib_screen_fov_v_deg / 2.0;
   const points = [
-    { name: "Centro", x: "50%", y: "50%", lx: "center", ly: "below", yaw: 0, pitch: 0 },
-    { name: "Alto a Sinistra", x: "12%", y: "15%", lx: "right", ly: "below", yaw: -halfH, pitch: -halfV },
-    { name: "Alto a Destra", x: "88%", y: "15%", lx: "left", ly: "below", yaw: halfH, pitch: -halfV },
-    { name: "Basso a Destra", x: "88%", y: "85%", lx: "left", ly: "above", yaw: halfH, pitch: halfV },
-    { name: "Basso a Sinistra", x: "12%", y: "85%", lx: "right", ly: "above", yaw: -halfH, pitch: halfV },
+    { nameKey: "wiz_pt_center", x: "50%", y: "50%", lx: "center", ly: "below", yaw: 0, pitch: 0 },
+    { nameKey: "wiz_pt_tl", x: "12%", y: "15%", lx: "right", ly: "below", yaw: -halfH, pitch: -halfV },
+    { nameKey: "wiz_pt_tr", x: "88%", y: "15%", lx: "left", ly: "below", yaw: halfH, pitch: -halfV },
+    { nameKey: "wiz_pt_br", x: "88%", y: "85%", lx: "left", ly: "above", yaw: halfH, pitch: halfV },
+    { nameKey: "wiz_pt_bl", x: "12%", y: "85%", lx: "right", ly: "above", yaw: -halfH, pitch: halfV },
   ];
-
-  const defaultInstr = "Tieni la testa ferma al centro e fissa il punto luminoso SOLO con gli occhi...";
-  const warnMsg = "⚠ TESTA RUOTATA! Riporta il naso al centro e usa SOLO gli occhi";
 
   for (let i = 0; i < points.length; i++) {
     if (wizardCancelled) return;
@@ -711,9 +718,9 @@ async function start5PointWizard() {
     dot.style.left = p.x;
     dot.style.top = p.y;
     dotLabel.className = `wizard-dot-label label-${p.lx} label-${p.ly}`;
-    dotLabel.textContent = "Sposta SOLO gli occhi qui...";
-    el("wizardTitle").textContent = `Punto ${i + 1}/5 — ${p.name}`;
-    el("wizardInstr").textContent = defaultInstr;
+    dotLabel.textContent = t("wiz_dot_move_eyes");
+    el("wizardTitle").textContent = t("wiz_point_title", { idx: i + 1, name: t(p.nameKey) });
+    el("wizardInstr").textContent = t("wiz_hud_instr_default");
 
     let headWarn = false;
     let stableMs = 0;
@@ -735,17 +742,17 @@ async function start5PointWizard() {
       if (headWarn) {
         stableMs = 0;
         dot.classList.add("warn");
-        dotLabel.textContent = warnMsg;
-        el("wizardInstr").textContent = warnMsg;
+        dotLabel.textContent = t("wiz_dot_warn");
+        el("wizardInstr").textContent = t("wiz_dot_warn");
       } else {
         dot.classList.remove("warn");
-        dotLabel.textContent = "Sposta SOLO gli occhi qui...";
-        el("wizardInstr").textContent = defaultInstr;
+        dotLabel.textContent = t("wiz_dot_move_eyes");
+        el("wizardInstr").textContent = t("wiz_hud_instr_default");
         stableMs += 80;
       }
     }
 
-    dotLabel.textContent = "Fissa fermo... campionamento";
+    dotLabel.textContent = t("wiz_dot_sampling");
     await apiJson("/api/calibration/5point/sample", {
       method: "POST",
       body: JSON.stringify({ target_yaw_deg: p.yaw, target_pitch_deg: p.pitch, duration_s: 0.6 }),
@@ -754,7 +761,7 @@ async function start5PointWizard() {
 
     dot.classList.remove("warn");
     dot.classList.add("ok");
-    dotLabel.textContent = "✓ Punto acquisito!";
+    dotLabel.textContent = t("wiz_dot_ok");
     await new Promise((r) => setTimeout(r, 280));
   }
 
@@ -765,6 +772,10 @@ async function start5PointWizard() {
 }
 
 (async function bootstrap() {
+  const initialLang = getLanguage();
+  el("langSelect").value = initialLang;
+  applyTranslations(initialLang);
+
   initTabs();
   buildAxesBars();
   bindEvents();

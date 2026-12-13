@@ -12,41 +12,47 @@
       <div class="brand-logo">SS</div>
       <div>
         <h1>SimSight <span class="badge-ver">6DoF + EYE</span></h1>
-        <p class="subtitle">Chiudi questa scheda prima della gara per 0% carico grafico</p>
+        <p class="subtitle" data-i18n="brand_subtitle">Chiudi questa scheda prima della gara per 0% carico grafico</p>
       </div>
     </div>
 
     <div class="status-cluster">
-      <span id="statusPill" class="pill pill-warn">AVVIO...</span>
-      <span id="blinkPill" class="pill pill-muted">OCCHI OK</span>
+      <span id="statusPill" class="pill pill-warn" data-i18n="status_boot">AVVIO...</span>
+      <span id="blinkPill" class="pill pill-muted" data-i18n="blink_ok">OCCHI OK</span>
       <div class="metric-chip">
-        <span class="metric-label">CAM FPS</span>
+        <span class="metric-label" data-i18n="metric_cam_fps">CAM FPS</span>
         <span id="metricFps" class="metric-value">0.0</span>
       </div>
       <div class="metric-chip">
-        <span class="metric-label">OUT HZ</span>
+        <span class="metric-label" data-i18n="metric_out_hz">OUT HZ</span>
         <span id="metricOutHz" class="metric-value">0 Hz</span>
       </div>
       <div class="metric-chip">
-        <span class="metric-label">LATENZA</span>
+        <span class="metric-label" data-i18n="metric_latency">LATENZA</span>
         <span id="metricLatency" class="metric-value">0.0 ms</span>
       </div>
     </div>
 
     <div class="actions-cluster">
+      <select id="langSelect" class="lang-select" aria-label="Lingua / Language" data-i18n-title="lang_aria">
+        <option value="it">🇮🇹 IT</option>
+        <option value="en">🇬🇧 EN</option>
+      </select>
       <div class="profile-box">
-        <select id="profileSelect" title="Profilo simulatore attivo"></select>
-        <button id="btnNewProfile" class="btn btn-ghost" title="Salva come nuovo profilo">+ Profilo</button>
-        <button id="btnDelProfile" class="btn btn-ghost btn-danger-text" title="Elimina profilo selezionato">Elimina</button>
+        <select id="profileSelect" title="Profilo simulatore attivo" data-i18n-title="profile_select_title"></select>
+        <button id="btnNewProfile" class="btn btn-ghost" title="Salva come nuovo profilo" data-i18n="btn_new_profile" data-i18n-title="btn_new_profile_title">+ Profilo</button>
+        <button id="btnDelProfile" class="btn btn-ghost btn-danger-text" title="Elimina profilo selezionato" data-i18n="btn_del_profile" data-i18n-title="btn_del_profile_title">Elimina</button>
       </div>
-      <button id="btnRecenter" class="btn btn-primary btn-lg">RICENTRA ORA</button>
-      <button id="btnPause" class="btn btn-amber btn-lg">PAUSA</button>
+      <button id="btnRecenter" class="btn btn-primary btn-lg" data-i18n="btn_recenter">RICENTRA ORA</button>
+      <button id="btnPause" class="btn btn-amber btn-lg" data-i18n="btn_pause">PAUSA</button>
     </div>
   </header>
 
   <div id="autoCalBanner" class="autocal-banner hidden">
     <div class="autocal-text">
-      <strong>Autotaratura Startup in corso...</strong> Tieni <strong>TESTA e OCCHI FERMI</strong> guardando dritto il centro del monitor per <span id="autoCalSec">1.5</span>s
+      <strong data-i18n="autocal_banner_prefix">Autotaratura Startup in corso...</strong>
+      <span data-i18n-html="autocal_banner_mid">Tieni <strong>TESTA e OCCHI FERMI</strong> guardando dritto il centro del monitor per</span>
+      <span id="autoCalSec">1.5</span>s
     </div>
     <div class="progress-track">
       <div id="autoCalBar" class="progress-fill"></div>
@@ -55,18 +61,18 @@
 
   <div id="lowFpsBanner" class="warn-banner hidden">
     <div>
-      <strong>Auto-Exposure sta rallentando la webcam (&lt; 45 FPS)!</strong>
-      <span>In stanza l'esposizione automatica dimezza gli FPS causando micro-scatti. Disattivala per massima fluidità.</span>
+      <strong data-i18n-html="lowfps_title">Auto-Exposure sta rallentando la webcam (&lt; 45 FPS)!</strong>
+      <span data-i18n="lowfps_desc">In stanza l'esposizione automatica dimezza gli FPS causando micro-scatti. Disattivala per massima fluidità.</span>
     </div>
-    <button id="btnFixAutoExp" class="btn btn-amber">Disattiva Auto-Exposure Ora</button>
+    <button id="btnFixAutoExp" class="btn btn-amber" data-i18n="btn_fix_autoexp">Disattiva Auto-Exposure Ora</button>
   </div>
 
   <nav class="tabs" role="tablist">
-    <button class="tab active" data-tab="live">Cockpit Live</button>
-    <button class="tab" data-tab="calibration">Taratura &amp; Offset</button>
-    <button class="tab" data-tab="input">Input &amp; Volante</button>
-    <button class="tab" data-tab="filters">Filtri &amp; Fusione</button>
-    <button class="tab" data-tab="curves">Curve 6 Assi &amp; Output</button>
+    <button class="tab active" data-tab="live" data-i18n="tab_live">Cockpit Live</button>
+    <button class="tab" data-tab="calibration" data-i18n-html="tab_calibration">Taratura &amp; Offset</button>
+    <button class="tab" data-tab="input" data-i18n-html="tab_input">Input &amp; Volante</button>
+    <button class="tab" data-tab="filters" data-i18n-html="tab_filters">Filtri &amp; Fusione</button>
+    <button class="tab" data-tab="curves" data-i18n-html="tab_curves">Curve 6 Assi &amp; Output</button>
   </nav>
 
   <main class="container">
@@ -75,23 +81,23 @@
       <div class="grid-2">
         <div class="card">
           <div class="card-head">
-            <h2>Preview Webcam &amp; Rilevamento</h2>
-            <button id="btnTogglePreview" class="btn btn-ghost">Spegni Preview Video</button>
+            <h2 data-i18n-html="live_preview_title">Preview Webcam &amp; Rilevamento</h2>
+            <button id="btnTogglePreview" class="btn btn-ghost" data-i18n="btn_preview_off">Spegni Preview Video</button>
           </div>
           <div class="video-frame">
-            <img id="videoFeed" src="/api/video.mjpg" alt="Anteprima tracking webcam" />
+            <img id="videoFeed" src="/api/video.mjpg" alt="Anteprima tracking webcam" data-i18n-alt="video_alt" />
             <div id="videoOffPlaceholder" class="video-off hidden">
-              <p>Preview video disattivata (0% consumo encoding JPEG)</p>
-              <span>Il tracking continua a girare in tempo reale.</span>
+              <p data-i18n="video_off_title">Preview video disattivata (0% consumo encoding JPEG)</p>
+              <span data-i18n="video_off_sub">Il tracking continua a girare in tempo reale.</span>
             </div>
           </div>
-          <p class="hint">Quando chiudi il browser o spegni la preview, Uvicorn interrompe la codifica video per lasciare il 100% di CPU/GPU al simulatore.</p>
+          <p class="hint" data-i18n="live_preview_hint">Quando chiudi il browser o spegni la preview, Uvicorn interrompe la codifica video per lasciare il 100% di CPU/GPU al simulatore.</p>
         </div>
 
         <div class="card">
           <div class="card-head">
-            <h2>Telemetria Cockpit 6DoF + Sguardo</h2>
-            <span id="gazeCalStatus" class="pill pill-muted">Sguardo: Default</span>
+            <h2 data-i18n="live_telemetry_title">Telemetria Cockpit 6DoF + Sguardo</h2>
+            <span id="gazeCalStatus" class="pill pill-muted" data-i18n="gaze_default">Sguardo: Default</span>
           </div>
           <div class="reticle-wrap">
             <canvas id="cockpitCanvas" width="320" height="170"></canvas>
@@ -106,38 +112,38 @@
       <div class="grid-2">
         <div class="card">
           <div class="card-head">
-            <h2>Autotaratura Startup &amp; Offset Camera</h2>
-            <button id="btnAutoCalNow" class="btn btn-primary">Avvia Autotaratura Ora</button>
+            <h2 data-i18n-html="cal_startup_title">Autotaratura Startup &amp; Offset Camera</h2>
+            <button id="btnAutoCalNow" class="btn btn-primary" data-i18n="btn_autocal_now">Avvia Autotaratura Ora</button>
           </div>
-          <div class="guide-box mb-16">
-            <p class="guide-text"><strong>Come funziona:</strong> siediti nella posizione naturale di guida e tieni <strong>TESTA e OCCHI FERMI</strong> puntati al centro dell'orizzonte per 1.5s.</p>
+          <div class="guide-box mb-16" data-i18n-html="cal_startup_guide">
+            <strong>Come funziona:</strong> siediti nella posizione naturale di guida e tieni <strong>TESTA e OCCHI FERMI</strong> puntati al centro del monitor per 1.5s.
           </div>
           <div class="form-grid">
             <label class="switch-row">
-              <span>Autotaratura automatica all'avvio</span>
+              <span data-i18n="cal_auto_startup">Autotaratura automatica all'avvio</span>
               <input type="checkbox" id="cal_auto_startup" />
             </label>
             <label class="switch-row">
-              <span>Segnale acustico conferma taratura / ricentra</span>
+              <span data-i18n="cal_audio_beep">Segnale acustico conferma taratura / ricentra</span>
               <input type="checkbox" id="cal_audio_beep" />
             </label>
             <div class="slider-row">
-              <div class="slider-label"><span>Durata stabilità startup (s)</span><strong id="val_cal_duration">1.5</strong></div>
+              <div class="slider-label"><span data-i18n="cal_duration">Durata stabilità startup (s)</span><strong id="val_cal_duration">1.5</strong></div>
               <input type="range" id="cal_duration" min="0.5" max="4.0" step="0.1" />
             </div>
             <div class="slider-row">
-              <div class="slider-label"><span>Soglia immobilità testa (°)</span><strong id="val_cal_stab_deg">2.5</strong></div>
+              <div class="slider-label"><span data-i18n="cal_stab_deg">Soglia immobilità testa (°)</span><strong id="val_cal_stab_deg">2.5</strong></div>
               <input type="range" id="cal_stab_deg" min="0.5" max="8.0" step="0.1" />
             </div>
             <hr class="sep" />
-            <h3>Compensazione Montaggio Webcam</h3>
-            <p class="hint">La matrice 3D di riferimento elimina automaticamente Roll/Pitch parassiti quando la webcam è sopra o sotto il monitor. Regola questi offset solo per affinare l'orizzonte.</p>
+            <h3 data-i18n="cal_cam_offset_title">Compensazione Montaggio Webcam</h3>
+            <p class="hint" data-i18n="cal_cam_offset_hint">La matrice 3D di riferimento elimina automaticamente Roll/Pitch parassiti quando la webcam è sopra o sotto il monitor. Regola questi offset solo per affinare l'orizzonte.</p>
             <div class="slider-row">
-              <div class="slider-label"><span>Offset Pitch Camera (°)</span><strong id="val_cam_pitch_off">0.0</strong></div>
+              <div class="slider-label"><span data-i18n="cal_pitch_off">Offset Pitch Camera (°)</span><strong id="val_cam_pitch_off">0.0</strong></div>
               <input type="range" id="cam_pitch_off" min="-35" max="35" step="0.5" />
             </div>
             <div class="slider-row">
-              <div class="slider-label"><span>Offset Yaw Camera (°)</span><strong id="val_cam_yaw_off">0.0</strong></div>
+              <div class="slider-label"><span data-i18n="cal_yaw_off">Offset Yaw Camera (°)</span><strong id="val_cam_yaw_off">0.0</strong></div>
               <input type="range" id="cam_yaw_off" min="-35" max="35" step="0.5" />
             </div>
           </div>
@@ -145,30 +151,30 @@
 
         <div class="card">
           <div class="card-head">
-            <h2>Wizard Taratura Sguardo a 5 Punti</h2>
-            <button id="btnReset5Pt" class="btn btn-ghost">Ripristina Default</button>
+            <h2 data-i18n="cal_5pt_title">Wizard Taratura Sguardo a 5 Punti</h2>
+            <button id="btnReset5Pt" class="btn btn-ghost" data-i18n="btn_reset_5pt">Ripristina Default</button>
           </div>
-          <p class="hint">
+          <div class="guide-box mb-16" data-i18n-html="cal_5pt_guide">
+            <strong>REGOLA FONDAMENTALE:</strong> durante i 5 punti tieni la <strong>TESTA IMMOBILE puntata al centro dello schermo</strong> (NON girare il viso verso gli angoli!) e muovi <strong>SOLO GLI OCCHI (le pupille)</strong> per fissare i pallini.
+          </div>
+          <p class="hint" data-i18n-html="cal_5pt_hint">
             Eseguilo <strong>una sola volta</strong> per salvare nel profilo la mappa esatta del movimento delle tue iridi rispetto alle dimensioni del monitor (centro + 4 angoli). Ai successivi avvii basterà l'autotaratura di 1.5s.
           </p>
-          <div class="guide-box guide-warn mt-12 mb-16">
-            <p class="guide-text"><strong>REGOLA FONDAMENTALE:</strong> durante i 5 punti tieni la <strong>TESTA IMMOBILE puntata al centro dello schermo</strong> (NON girare il viso verso gli angoli!) e muovi <strong>SOLO GLI OCCHI (le pupille)</strong> per fissare i pallini.</p>
-          </div>
           <div class="form-grid">
             <div class="slider-row">
-              <div class="slider-label"><span>Ampiezza Orizzontale Target (°)</span><strong id="val_fov_h">40</strong></div>
+              <div class="slider-label"><span data-i18n="cal_fov_h">Ampiezza Orizzontale Target (°)</span><strong id="val_fov_h">40</strong></div>
               <input type="range" id="cal_fov_h" min="15" max="80" step="1" />
             </div>
             <div class="slider-row">
-              <div class="slider-label"><span>Ampiezza Verticale Target (°)</span><strong id="val_fov_v">24</strong></div>
+              <div class="slider-label"><span data-i18n="cal_fov_v">Ampiezza Verticale Target (°)</span><strong id="val_fov_v">24</strong></div>
               <input type="range" id="cal_fov_v" min="10" max="50" step="1" />
             </div>
           </div>
           <div class="wizard-cta">
-            <button id="btnStartWizard" class="btn btn-primary btn-xl">AVVIA WIZARD 5 PUNTI (SCHERMO INTERO)</button>
+            <button id="btnStartWizard" class="btn btn-primary btn-xl" data-i18n="btn_start_wizard">AVVIA WIZARD 5 PUNTI (SCHERMO INTERO)</button>
           </div>
-          <div id="gazeMatrixPreview" class="mono-box">Nessuna matrice 5 punti salvata (uso guadagno default).</div>
-          <div id="gazeGainWarn" class="hint hidden" style="color:#fbbf24;">Nota: la matrice sguardo attuale ha un guadagno verticale molto alto (&gt;450). Se noti micro-scatti verticali, riesegui il Wizard 5 Punti tenendo gli occhi ben aperti.</div>
+          <div id="gazeMatrixPreview" class="mono-box" data-i18n="gaze_matrix_none">Nessuna matrice 5 punti salvata (uso guadagno default).</div>
+          <div id="gazeGainWarn" class="hint hidden" style="color:#fbbf24;" data-i18n-html="gaze_gain_warn">Nota: la matrice sguardo attuale ha un guadagno verticale molto alto (&gt;450). Se noti micro-scatti verticali, riesegui il Wizard 5 Punti tenendo gli occhi ben aperti.</div>
         </div>
       </div>
     </section>
@@ -178,49 +184,49 @@
       <div class="grid-2">
         <div class="card">
           <div class="card-head">
-            <h2>Configurazione Webcam (DirectShow)</h2>
-            <button id="btnScanCams" class="btn btn-ghost">Cerca Webcam</button>
+            <h2 data-i18n="cam_cfg_title">Configurazione Webcam (DirectShow)</h2>
+            <button id="btnScanCams" class="btn btn-ghost" data-i18n="btn_scan_cams">Cerca Webcam</button>
           </div>
           <div class="form-grid">
             <div class="field-row">
-              <label for="cam_device">Dispositivo Webcam</label>
+              <label for="cam_device" data-i18n="cam_device_label">Dispositivo Webcam</label>
               <select id="cam_device">
                 <option value="0">Camera 0</option>
               </select>
             </div>
             <div class="field-row-2">
               <div>
-                <label for="cam_res">Risoluzione</label>
+                <label for="cam_res" data-i18n="cam_res_label">Risoluzione</label>
                 <select id="cam_res">
-                  <option value="640x480">640 x 480 (Consigliata / Bassa Latenza)</option>
-                  <option value="1280x720">1280 x 720 (HD)</option>
-                  <option value="320x240">320 x 240 (Ultra Veloce)</option>
+                  <option value="640x480" data-i18n="cam_res_640">640 x 480 (Consigliata / Bassa Latenza)</option>
+                  <option value="1280x720" data-i18n="cam_res_1280">1280 x 720 (HD)</option>
+                  <option value="320x240" data-i18n="cam_res_320">320 x 240 (Ultra Veloce)</option>
                 </select>
               </div>
               <div>
-                <label for="cam_fps">FPS Target</label>
+                <label for="cam_fps" data-i18n="cam_fps_label">FPS Target</label>
                 <select id="cam_fps">
                   <option value="30">30 FPS</option>
-                  <option value="60">60 FPS (Consigliato)</option>
+                  <option value="60" data-i18n="cam_fps_60">60 FPS (Consigliato)</option>
                   <option value="90">90 FPS</option>
                   <option value="120">120 FPS</option>
                 </select>
               </div>
             </div>
             <label class="switch-row">
-              <span>Specchio Orizzontale (Flip)</span>
+              <span data-i18n="cam_flip">Specchio Orizzontale (Flip)</span>
               <input type="checkbox" id="cam_flip" />
             </label>
             <label class="switch-row">
-              <span>Auto-Exposure Webcam (Disattiva per eliminare effetto scia!)</span>
+              <span data-i18n="cam_auto_exp">Auto-Exposure Webcam (Disattiva per eliminare effetto scia!)</span>
               <input type="checkbox" id="cam_auto_exp" />
             </label>
             <div class="slider-row">
-              <div class="slider-label"><span>Esposizione Manuale (-13 buio ... -1 chiaro)</span><strong id="val_cam_exp">-6</strong></div>
+              <div class="slider-label"><span data-i18n="cam_exp_label">Esposizione Manuale (-13 buio ... -1 chiaro)</span><strong id="val_cam_exp">-6</strong></div>
               <input type="range" id="cam_exposure" min="-13" max="-1" step="0.5" />
             </div>
             <div class="slider-row">
-              <div class="slider-label"><span>Gain Sensore</span><strong id="val_cam_gain">0</strong></div>
+              <div class="slider-label"><span data-i18n="cam_gain_label">Gain Sensore</span><strong id="val_cam_gain">0</strong></div>
               <input type="range" id="cam_gain" min="0" max="100" step="1" />
             </div>
           </div>
@@ -228,28 +234,28 @@
 
         <div class="card">
           <div class="card-head">
-            <h2>Comandi Globali Tastiera &amp; Volante USB</h2>
+            <h2 data-i18n-html="hotkeys_title">Comandi Globali Tastiera &amp; Volante USB</h2>
           </div>
-          <p class="hint">
+          <p class="hint" data-i18n-html="hotkeys_hint">
             Funzionano nativamente via Windows anche quando il browser è chiuso e il simulatore è a schermo intero. Premi <strong>Assegna</strong> e poi tocca un pulsante sul volante, sulla button-box o sulla tastiera.
           </p>
           <div class="hotkey-list">
             <div class="hotkey-item">
               <div>
-                <div class="hotkey-title">Ricentra Visuale Cockpit</div>
+                <div class="hotkey-title" data-i18n="hotkey_recenter_title">Ricentra Visuale Cockpit</div>
                 <div id="lblHotkeyRecenter" class="hotkey-badge">F12</div>
               </div>
-              <button id="btnLearnRecenter" class="btn btn-primary">Assegna Tasto / Volante</button>
+              <button id="btnLearnRecenter" class="btn btn-primary" data-i18n="btn_learn_hotkey">Assegna Tasto / Volante</button>
             </div>
             <div class="hotkey-item">
               <div>
-                <div class="hotkey-title">Pausa / Riprendi Tracking</div>
+                <div class="hotkey-title" data-i18n="hotkey_pause_title">Pausa / Riprendi Tracking</div>
                 <div id="lblHotkeyPause" class="hotkey-badge">F9</div>
               </div>
-              <button id="btnLearnPause" class="btn btn-amber">Assegna Tasto / Volante</button>
+              <button id="btnLearnPause" class="btn btn-amber" data-i18n="btn_learn_hotkey">Assegna Tasto / Volante</button>
             </div>
           </div>
-          <div id="learnStatus" class="mono-box hidden">In ascolto... premi un tasto o pulsante volante entro 5 secondi!</div>
+          <div id="learnStatus" class="mono-box hidden" data-i18n="learn_listening">In ascolto... premi un tasto o pulsante volante entro 5 secondi!</div>
         </div>
       </div>
     </section>
@@ -258,44 +264,44 @@
     <section id="tab-filters" class="tab-panel">
       <div class="card mb-16">
         <div class="card-head">
-          <h2>Preset Rapidi Motorsport</h2>
+          <h2 data-i18n="presets_title">Preset Rapidi Motorsport</h2>
           <div class="preset-buttons">
-            <button class="btn btn-ghost preset-btn" data-preset="gt_stable">GT / Endurance (Stabile)</button>
-            <button class="btn btn-ghost preset-btn" data-preset="formula_fast">Formula / Prototipi (Reattivo)</button>
-            <button class="btn btn-ghost preset-btn" data-preset="truck_wide">Stradale / Camion (Ampio)</button>
+            <button class="btn btn-ghost preset-btn" data-preset="gt_stable" data-i18n="preset_gt">GT / Endurance (Stabile)</button>
+            <button class="btn btn-ghost preset-btn" data-preset="formula_fast" data-i18n="preset_formula">Formula / Prototipi (Reattivo)</button>
+            <button class="btn btn-ghost preset-btn" data-preset="truck_wide" data-i18n="preset_truck">Stradale / Camion (Ampio)</button>
           </div>
         </div>
       </div>
 
       <div class="card mb-16">
         <div class="card-head">
-          <h2>Upsampling &amp; Fluidità Output (240 Hz)</h2>
+          <h2 data-i18n-html="interp_title">Upsampling &amp; Fluidità Output (240 Hz)</h2>
         </div>
         <div class="form-grid">
           <div class="field-row-2">
             <div>
-              <label for="interp_mode">Modalità Interpolazione</label>
+              <label for="interp_mode" data-i18n="interp_mode_label">Modalità Interpolazione</label>
               <select id="interp_mode">
-                <option value="spring">Spring SmoothCD (Consigliato — Zero Buffer Lag)</option>
-                <option value="hermite">Hermite Cubica (Cinematografica — +1 Frame Lag)</option>
-                <option value="off">Off (Solo Frame Webcam — Originale)</option>
+                <option value="spring" data-i18n="interp_mode_spring">Spring SmoothCD (Consigliato — Zero Buffer Lag)</option>
+                <option value="hermite" data-i18n="interp_mode_hermite">Hermite Cubica (Cinematografica — +1 Frame Lag)</option>
+                <option value="off" data-i18n="interp_mode_off">Off (Solo Frame Webcam — Originale)</option>
               </select>
             </div>
             <div>
-              <label for="interp_rate">Frequenza Output Target</label>
+              <label for="interp_rate" data-i18n="interp_rate_label">Frequenza Output Target</label>
               <select id="interp_rate">
                 <option value="120">120 Hz</option>
                 <option value="165">165 Hz</option>
-                <option value="240">240 Hz (Consigliato)</option>
+                <option value="240" data-i18n="interp_rate_240">240 Hz (Consigliato)</option>
               </select>
             </div>
           </div>
           <div class="slider-row">
-            <div class="slider-label"><span>Morbidezza Raccordo (ms) — adatta automaticamente agli FPS camera</span><strong id="val_interp_smooth">28</strong></div>
+            <div class="slider-label"><span data-i18n="interp_smooth_label">Morbidezza Raccordo (ms) — adatta automaticamente agli FPS camera</span><strong id="val_interp_smooth">28</strong></div>
             <input type="range" id="interp_smooth" min="10" max="90" step="2" />
           </div>
           <div class="slider-row">
-            <div class="slider-label"><span>Micro-Predizione Velocità (ms) — riduce latenza percepita in Spring</span><strong id="val_interp_pred">4.0</strong></div>
+            <div class="slider-label"><span data-i18n="interp_pred_label">Micro-Predizione Velocità (ms) — riduce latenza percepita in Spring</span><strong id="val_interp_pred">4.0</strong></div>
             <input type="range" id="interp_pred" min="0" max="15" step="0.5" />
           </div>
         </div>
@@ -303,70 +309,70 @@
 
       <div class="grid-2">
         <div class="card">
-          <div class="card-head"><h2>Filtro 1€ (Stabilità vs Reattività)</h2></div>
+          <div class="card-head"><h2 data-i18n="flt_1e_title">Filtro 1€ (Stabilità vs Reattività)</h2></div>
           <div class="form-grid">
             <div class="slider-row">
-              <div class="slider-label"><span>Testa Min Cutoff (Hz) — più basso = più fermo in rettilineo</span><strong id="val_head_cutoff">0.80</strong></div>
+              <div class="slider-label"><span data-i18n="flt_head_cutoff">Testa Min Cutoff (Hz) — più basso = più fermo in rettilineo</span><strong id="val_head_cutoff">0.80</strong></div>
               <input type="range" id="flt_head_cutoff" min="0.1" max="3.0" step="0.05" />
             </div>
             <div class="slider-row">
-              <div class="slider-label"><span>Testa Beta (Velocità) — più alto = meno ritardo in curva</span><strong id="val_head_beta">0.040</strong></div>
+              <div class="slider-label"><span data-i18n="flt_head_beta">Testa Beta (Velocità) — più alto = meno ritardo in curva</span><strong id="val_head_beta">0.040</strong></div>
               <input type="range" id="flt_head_beta" min="0.0" max="0.20" step="0.005" />
             </div>
             <div class="slider-row">
-              <div class="slider-label"><span>Occhi Min Cutoff (Hz)</span><strong id="val_eye_cutoff">1.20</strong></div>
+              <div class="slider-label"><span data-i18n="flt_eye_cutoff">Occhi Min Cutoff (Hz)</span><strong id="val_eye_cutoff">1.20</strong></div>
               <input type="range" id="flt_eye_cutoff" min="0.2" max="4.0" step="0.05" />
             </div>
             <div class="slider-row">
-              <div class="slider-label"><span>Occhi Beta</span><strong id="val_eye_beta">0.020</strong></div>
+              <div class="slider-label"><span data-i18n="flt_eye_beta">Occhi Beta</span><strong id="val_eye_beta">0.020</strong></div>
               <input type="range" id="flt_eye_beta" min="0.0" max="0.20" step="0.005" />
             </div>
             <div class="slider-row">
-              <div class="slider-label"><span>Ritorno al centro su perdita volto (s)</span><strong id="val_face_loss">1.0</strong></div>
+              <div class="slider-label"><span data-i18n="flt_face_loss">Ritorno al centro su perdita volto (s)</span><strong id="val_face_loss">1.0</strong></div>
               <input type="range" id="flt_face_loss" min="0.2" max="3.0" step="0.1" />
             </div>
           </div>
         </div>
 
         <div class="card">
-          <div class="card-head"><h2>Fusione Occhi + Testa &amp; Blink Gate</h2></div>
+          <div class="card-head"><h2 data-i18n-html="flt_fusion_title">Fusione Occhi + Testa &amp; Blink Gate</h2></div>
           <div class="form-grid">
             <div class="field-row-2">
               <label class="switch-row">
-                <span>Inverti Occhi Orizzontale (Yaw)</span>
+                <span data-i18n="flt_eye_inv_yaw">Inverti Occhi Orizzontale (Yaw)</span>
                 <input type="checkbox" id="flt_eye_inv_yaw" />
               </label>
               <label class="switch-row">
-                <span>Inverti Occhi Verticale (Pitch)</span>
+                <span data-i18n="flt_eye_inv_pitch">Inverti Occhi Verticale (Pitch)</span>
                 <input type="checkbox" id="flt_eye_inv_pitch" />
               </label>
             </div>
             <div class="slider-row">
-              <div class="slider-label"><span>Deadzone Centrale Occhi Anti-Nausea (°)</span><strong id="val_eye_dz">3.5</strong></div>
+              <div class="slider-label"><span data-i18n="flt_eye_dz">Deadzone Centrale Occhi Anti-Nausea (°)</span><strong id="val_eye_dz">3.5</strong></div>
               <input type="range" id="flt_eye_dz" min="0.0" max="10.0" step="0.25" />
             </div>
             <div class="slider-row">
-              <div class="slider-label"><span>Peso Sguardo Orizzontale (Yaw)</span><strong id="val_eye_wy">0.45</strong></div>
+              <div class="slider-label"><span data-i18n="flt_eye_wy">Peso Sguardo Orizzontale (Yaw)</span><strong id="val_eye_wy">0.45</strong></div>
               <input type="range" id="flt_eye_wy" min="0.0" max="1.5" step="0.05" />
             </div>
             <div class="slider-row">
-              <div class="slider-label"><span>Peso Sguardo Verticale (Pitch)</span><strong id="val_eye_wp">0.35</strong></div>
+              <div class="slider-label"><span data-i18n="flt_eye_wp">Peso Sguardo Verticale (Pitch)</span><strong id="val_eye_wp">0.35</strong></div>
               <input type="range" id="flt_eye_wp" min="0.0" max="1.5" step="0.05" />
             </div>
             <div class="slider-row">
-              <div class="slider-label"><span>Limite Escursione Occhi Yaw (°)</span><strong id="val_eye_max_y">12.0</strong></div>
+              <div class="slider-label"><span data-i18n="flt_eye_max_y">Limite Escursione Occhi Yaw (°)</span><strong id="val_eye_max_y">12.0</strong></div>
               <input type="range" id="flt_eye_max_y" min="0.0" max="30.0" step="0.5" />
             </div>
             <div class="slider-row">
-              <div class="slider-label"><span>Limite Escursione Occhi Pitch (°)</span><strong id="val_eye_max_p">8.0</strong></div>
+              <div class="slider-label"><span data-i18n="flt_eye_max_p">Limite Escursione Occhi Pitch (°)</span><strong id="val_eye_max_p">8.0</strong></div>
               <input type="range" id="flt_eye_max_p" min="0.0" max="20.0" step="0.5" />
             </div>
             <div class="slider-row">
-              <div class="slider-label"><span>Soglia Blink Gate (EAR ratio)</span><strong id="val_blink_ratio">0.65</strong></div>
+              <div class="slider-label"><span data-i18n="flt_blink_ratio">Soglia Blink Gate (EAR ratio)</span><strong id="val_blink_ratio">0.65</strong></div>
               <input type="range" id="flt_blink_ratio" min="0.30" max="0.90" step="0.02" />
             </div>
             <div class="slider-row">
-              <div class="slider-label"><span>Blocco Sguardo su Ammiccamento (ms)</span><strong id="val_blink_hold">150</strong></div>
+              <div class="slider-label"><span data-i18n="flt_blink_hold">Blocco Sguardo su Ammiccamento (ms)</span><strong id="val_blink_hold">150</strong></div>
               <input type="range" id="flt_blink_hold" min="0" max="400" step="10" />
             </div>
           </div>
@@ -379,7 +385,7 @@
       <div class="grid-2">
         <div class="card">
           <div class="card-head">
-            <h2>Editor Curva Asse</h2>
+            <h2 data-i18n="curve_editor_title">Editor Curva Asse</h2>
             <div class="axis-tabs" id="axisSelector">
               <button class="axis-btn active" data-axis="yaw">Yaw</button>
               <button class="axis-btn" data-axis="pitch">Pitch</button>
@@ -393,28 +399,28 @@
           <div class="form-grid mt-12">
             <div class="field-row-2">
               <label class="switch-row">
-                <span>Asse Abilitato</span>
+                <span data-i18n="cur_enabled">Asse Abilitato</span>
                 <input type="checkbox" id="cur_enabled" />
               </label>
               <label class="switch-row">
-                <span>Inverti Testa (Asse selezionato)</span>
+                <span data-i18n="cur_invert">Inverti Testa (Asse selezionato)</span>
                 <input type="checkbox" id="cur_invert" />
               </label>
             </div>
             <div class="slider-row">
-              <div class="slider-label"><span>Guadagno (Gain)</span><strong id="val_cur_gain">2.80</strong></div>
+              <div class="slider-label"><span data-i18n="cur_gain">Guadagno (Gain)</span><strong id="val_cur_gain">2.80</strong></div>
               <input type="range" id="cur_gain" min="0.0" max="6.0" step="0.05" />
             </div>
             <div class="slider-row">
-              <div class="slider-label"><span>Esponente Curva (1.0 = lineare, &gt;1.0 = morbido al centro)</span><strong id="val_cur_exp">1.25</strong></div>
+              <div class="slider-label"><span data-i18n-html="cur_exp">Esponente Curva (1.0 = lineare, &gt;1.0 = morbido al centro)</span><strong id="val_cur_exp">1.25</strong></div>
               <input type="range" id="cur_exp" min="0.6" max="2.5" step="0.05" />
             </div>
             <div class="slider-row">
-              <div class="slider-label"><span>Deadzone Asse</span><strong id="val_cur_dz">0.5</strong></div>
+              <div class="slider-label"><span data-i18n="cur_dz">Deadzone Asse</span><strong id="val_cur_dz">0.5</strong></div>
               <input type="range" id="cur_dz" min="0.0" max="8.0" step="0.1" />
             </div>
             <div class="slider-row">
-              <div class="slider-label"><span>Output Massimo (° o cm)</span><strong id="val_cur_max">75</strong></div>
+              <div class="slider-label"><span data-i18n="cur_max">Output Massimo (° o cm)</span><strong id="val_cur_max">75</strong></div>
               <input type="range" id="cur_max" min="5" max="150" step="1" />
             </div>
           </div>
@@ -422,46 +428,46 @@
 
         <div>
           <div class="card mb-16">
-            <div class="card-head"><h2>Inversione Rapida Assi — Testa vs Occhi (Indipendenti)</h2></div>
+            <div class="card-head"><h2 data-i18n="inv_card_title">Inversione Rapida Assi — Testa vs Occhi (Indipendenti)</h2></div>
             <div class="form-grid">
               <div>
-                <div class="inv-group-title">Testa (6 Assi)</div>
+                <div class="inv-group-title" data-i18n="inv_head_group">Testa (6 Assi)</div>
                 <div class="inv-grid-3">
                   <label class="switch-row switch-compact">
-                    <span>Testa Yaw</span>
+                    <span data-i18n="inv_head_yaw">Testa Yaw</span>
                     <input type="checkbox" id="inv_head_yaw" />
                   </label>
                   <label class="switch-row switch-compact">
-                    <span>Testa Pitch</span>
+                    <span data-i18n="inv_head_pitch">Testa Pitch</span>
                     <input type="checkbox" id="inv_head_pitch" />
                   </label>
                   <label class="switch-row switch-compact">
-                    <span>Testa Roll</span>
+                    <span data-i18n="inv_head_roll">Testa Roll</span>
                     <input type="checkbox" id="inv_head_roll" />
                   </label>
                   <label class="switch-row switch-compact">
-                    <span>Testa X</span>
+                    <span data-i18n="inv_head_x">Testa X</span>
                     <input type="checkbox" id="inv_head_x" />
                   </label>
                   <label class="switch-row switch-compact">
-                    <span>Testa Y</span>
+                    <span data-i18n="inv_head_y">Testa Y</span>
                     <input type="checkbox" id="inv_head_y" />
                   </label>
                   <label class="switch-row switch-compact">
-                    <span>Testa Z</span>
+                    <span data-i18n="inv_head_z">Testa Z</span>
                     <input type="checkbox" id="inv_head_z" />
                   </label>
                 </div>
               </div>
               <div>
-                <div class="inv-group-title">Occhi (Sguardo)</div>
+                <div class="inv-group-title" data-i18n="inv_eye_group">Occhi (Sguardo)</div>
                 <div class="field-row-2">
                   <label class="switch-row switch-compact">
-                    <span>Occhi Yaw</span>
+                    <span data-i18n="inv_eye_yaw">Occhi Yaw</span>
                     <input type="checkbox" id="inv_eye_yaw" />
                   </label>
                   <label class="switch-row switch-compact">
-                    <span>Occhi Pitch</span>
+                    <span data-i18n="inv_eye_pitch">Occhi Pitch</span>
                     <input type="checkbox" id="inv_eye_pitch" />
                   </label>
                 </div>
@@ -470,33 +476,33 @@
           </div>
 
           <div class="card">
-            <div class="card-head"><h2>Protocolli Uscita Simulatori</h2></div>
+            <div class="card-head"><h2 data-i18n="out_title">Protocolli Uscita Simulatori</h2></div>
           <div class="form-grid">
             <label class="switch-row">
-              <span><strong>UDP verso OpenTrack</strong> (Consigliato — Anti-Cheat Safe)</span>
+              <span data-i18n-html="out_udp_enable"><strong>UDP verso OpenTrack</strong> (Consigliato — Anti-Cheat Safe)</span>
               <input type="checkbox" id="out_udp_enabled" />
             </label>
             <div class="field-row-2">
               <div>
-                <label for="out_udp_host">Host UDP</label>
+                <label for="out_udp_host" data-i18n="out_udp_host">Host UDP</label>
                 <input type="text" id="out_udp_host" value="127.0.0.1" />
               </div>
               <div>
-                <label for="out_udp_port">Porta UDP</label>
+                <label for="out_udp_port" data-i18n="out_udp_port">Porta UDP</label>
                 <input type="number" id="out_udp_port" min="1024" max="65535" value="4242" />
               </div>
             </div>
             <hr class="sep" />
             <label class="switch-row">
-              <span><strong>FreeTrack 2.0 Shared Memory</strong> (Diretto FT_SharedMem)</span>
+              <span data-i18n-html="out_ft_enable"><strong>FreeTrack 2.0 Shared Memory</strong> (Diretto FT_SharedMem)</span>
               <input type="checkbox" id="out_ft_enabled" />
             </label>
             <div class="guide-box">
-              <h3>Setup Rapido OpenTrack (3 Click)</h3>
+              <h3 data-i18n="opentrack_guide_title">Setup Rapido OpenTrack (3 Click)</h3>
               <ol>
-                <li>Apri OpenTrack e imposta <strong>Input = UDP over network</strong> sulla porta <code>4242</code>.</li>
-                <li>Imposta <strong>Filter = None</strong> (il filtro 1€ è già applicato qui a bassa latenza).</li>
-                <li>Imposta <strong>Output = freetrack 2.0 Enhanced</strong> e premi <strong>Start</strong> prima di avviare ACC / iRacing / LMU / AC.</li>
+                <li data-i18n-html="opentrack_step_1">Apri OpenTrack e imposta <strong>Input = UDP over network</strong> sulla porta <code>4242</code>.</li>
+                <li data-i18n-html="opentrack_step_2">Imposta <strong>Filter = None</strong> (il filtro 1€ è già applicato qui a bassa latenza).</li>
+                <li data-i18n-html="opentrack_step_3">Imposta <strong>Output = freetrack 2.0 Enhanced</strong> e premi <strong>Start</strong> prima di avviare ACC / iRacing / LMU / AC.</li>
               </ol>
             </div>
           </div>
@@ -509,28 +515,29 @@
   <!-- FULLSCREEN 5-POINT GAZE WIZARD OVERLAY -->
   <div id="wizardOverlay" class="wizard-overlay hidden">
     <div id="wizardBriefing" class="wizard-briefing">
-      <h2>Come eseguire la Taratura Sguardo a 5 Punti</h2>
+      <h2 data-i18n="wiz_brief_title">Come eseguire la Taratura Sguardo a 5 Punti</h2>
       <ol class="wizard-briefing-list">
-        <li><strong>1. TESTA FERMA AL CENTRO:</strong> tieni il naso puntato dritto al centro del monitor come appoggiato al poggiatesta. <strong>NON girare né inclinare la testa</strong> verso i pallini! <em>(Se muovi la testa oltre ±5.5°, il sistema mette in pausa il punto e ti avvisa).</em></li>
-        <li><strong>2. MUOVI SOLO GLI OCCHI:</strong> ruota esclusivamente le pupille per fissare ciascuno dei 5 pallini luminosi finché diventa verde.</li>
-        <li><strong>3. OCCHI BEN APERTI:</strong> evita di socchiudere le palpebre mentre guardi i punti in basso.</li>
+        <li data-i18n-html="wiz_brief_1"><strong>1. TESTA FERMA AL CENTRO:</strong> tieni il naso puntato dritto al centro del monitor come appoggiato al poggiatesta. <strong>NON girare né inclinare la testa</strong> verso i pallini! <em>(Se muovi la testa oltre ±5.5°, il sistema mette in pausa il punto e ti avvisa).</em></li>
+        <li data-i18n-html="wiz_brief_2"><strong>2. MUOVI SOLO GLI OCCHI:</strong> ruota esclusivamente le pupille per fissare ciascuno dei 5 pallini luminosi finché diventa verde.</li>
+        <li data-i18n-html="wiz_brief_3"><strong>3. OCCHI BEN APERTI:</strong> evita di socchiudere le palpebre mentre guardi i punti in basso.</li>
       </ol>
       <div class="wizard-briefing-actions">
-        <button id="btnBeginWizardSteps" class="btn btn-primary btn-lg">SONO IN POSIZIONE — INIZIA (SPAZIO)</button>
-        <button id="btnCancelBriefing" class="btn btn-ghost">Annulla (ESC)</button>
+        <button id="btnBeginWizardSteps" class="btn btn-primary btn-lg" data-i18n="wiz_btn_begin">SONO IN POSIZIONE — INIZIA (SPAZIO)</button>
+        <button id="btnCancelBriefing" class="btn btn-ghost" data-i18n="wiz_btn_cancel">Annulla (ESC)</button>
       </div>
     </div>
     <div id="wizardHud" class="wizard-hud">
-      <h2 id="wizardTitle">Taratura Sguardo 5 Punti</h2>
-      <p id="wizardInstr">Tieni la testa ferma e guarda fisso il punto luminoso con gli occhi...</p>
-      <button id="btnCancelWizard" class="btn btn-ghost">Annulla (ESC)</button>
+      <h2 id="wizardTitle" data-i18n="wiz_hud_title">Taratura Sguardo 5 Punti</h2>
+      <p id="wizardInstr" data-i18n="wiz_hud_instr_default">Tieni la testa ferma e guarda fisso il punto luminoso con gli occhi...</p>
+      <button id="btnCancelWizard" class="btn btn-ghost" data-i18n="wiz_btn_cancel">Annulla (ESC)</button>
     </div>
     <div id="wizardDot" class="wizard-dot">
       <div id="wizardDotRing" class="wizard-ring"></div>
-      <div id="wizardDotLabel" class="wizard-dot-label">Guarda qui SOLO con gli occhi</div>
+      <div id="wizardDotLabel" class="wizard-dot-label" data-i18n="wiz_dot_move_eyes">Guarda qui SOLO con gli occhi</div>
     </div>
   </div>
 
+  <script src="/static/i18n.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>

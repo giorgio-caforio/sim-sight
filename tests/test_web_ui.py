@@ -18,13 +18,16 @@ def test_web_ui_assets_exist_and_dom_ids_match() -> None:
     html = (web_dir / "index.html").read_text(encoding="utf-8")
     css = (web_dir / "styles.css").read_text(encoding="utf-8")
     js = (web_dir / "app.js").read_text(encoding="utf-8")
+    i18n_js = (web_dir / "i18n.js").read_text(encoding="utf-8")
 
     assert len(css) > 200
     assert "SimSight" in html
+    assert "/static/i18n.js" in html
     assert "/static/app.js" in html
 
     html_ids = set(re.findall(r'id="([A-Za-z0-9_-]+)"', html))
     for required_id in (
+        "langSelect",
         "interp_mode",
         "metricOutHz",
         "lowFpsBanner",
@@ -49,6 +52,21 @@ def test_web_ui_assets_exist_and_dom_ids_match() -> None:
     assert re.search(r"pitch\s*:\s*-halfV", js) is not None, (
         "Expected pitch: -halfV for top points in 5-point wizard"
     )
+
+    # Verify IT/EN dictionary parity and that all HTML/JS i18n keys exist in both languages.
+    it_block = re.search(r"\bit:\s*\{(.*?)\n\s*\},\n\s*en:\s*\{", i18n_js, re.S)
+    en_block = re.search(r"\ben:\s*\{(.*?)\n\s*\},\n\s*\};", i18n_js, re.S)
+    assert it_block is not None and en_block is not None
+    it_keys = set(re.findall(r"^\s*([a-z0-9_]+)\s*:", it_block.group(1), re.M))
+    en_keys = set(re.findall(r"^\s*([a-z0-9_]+)\s*:", en_block.group(1), re.M))
+    assert it_keys == en_keys, f"IT/EN key mismatch: {it_keys ^ en_keys}"
+
+    html_i18n_keys = set(
+        re.findall(r'data-i18n(?:-(?:html|title|alt))?="([a-z0-9_]+)"', html)
+    )
+    js_i18n_keys = set(re.findall(r'\bt\(\s*"([a-z0-9_]+)"', js))
+    missing_i18n = sorted((html_i18n_keys | js_i18n_keys) - it_keys)
+    assert missing_i18n == [], f"Missing i18n keys in i18n.js: {missing_i18n}"
 
 
 def test_server_index_and_sync_handlers(tmp_path) -> None:

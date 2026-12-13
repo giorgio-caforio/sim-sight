@@ -54,6 +54,11 @@ body {
 .status-cluster, .actions-cluster, .profile-box {
   display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
 }
+.lang-select {
+  font-weight: 600;
+  padding: 7px 10px;
+  cursor: pointer;
+}
 
 .pill {
   padding: 6px 12px; border-radius: 999px; font-size: 0.76rem; font-weight: 700; letter-spacing: 0.4px;

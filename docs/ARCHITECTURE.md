@@ -236,7 +236,7 @@ Key configuration choices:
 * `running_mode=RunningMode.VIDEO`: unlike `IMAGE` (which re-runs the heavy BlazeFace *Face Detector* over the full frame on every call), `VIDEO` mode uses the bounding box projected from frame $k-1$ landmarks to crop frame $k$'s ROI, cutting latency to ~4 ms and dramatically reducing high-frequency eyelid/iris jitter.
 * `output_facial_transformation_matrixes=True` and `output_face_blendshapes=False`: disabling the 52 expressive blendshapes skips an entire MLP branch unnecessary for Sim Racing.
 
-**Strictly monotonic timestamp invariant:** MediaPipe's internal C++ `FlowLimiterCalculator` / `PacketCloner` raises a fatal `ValueError` in `VIDEO` mode if two frames arrive with equal or decreasing millisecond timestamps (which can happen at high FPS when two reads fall within $< 1\text{ ms}$ after integer truncation, or on synthetic test resets). `process_frame` enforces:
+**Strictly monotonic timestamp invariant:** MediaPipe's internal C++ `FlowLimiterCalculator` / `PacketCloner` raises a fatal `ValueError` in `VIDEO` mode if two frames arrive with equal or decreasing millisecond timestamps (which can happen at high FPS when two reads fall within $`< 1\text{ ms}`$ after integer truncation, or on synthetic test resets). `process_frame` enforces:
 
 $$
 t_{\text{ms}}^{(k)} = \max\!\left(\lfloor 1000 \cdot t_s^{(k)} \rfloor,\; t_{\text{ms}}^{(k-1)} + 1\right)
@@ -285,7 +285,7 @@ In image space (regardless of `flip_horizontal=True` or `False`), both eyes must
 * **`_EYE_B = (362, 263, 386, 374, 473)`**: left image canthus `362` (subject's inner left), right image canthus `263` (outer), upper lid `386`, lower lid `374`, iris center `473`.
 
 #### Analytical Formulation
-Let $\vec{p}_L, \vec{p}_R, \vec{p}_U, \vec{p}_D, \vec{p}_I \in \mathbb{R}^2$ be the pixel coordinates $(x \cdot W,\, y \cdot H)$ of left canthus, right canthus, upper lid, lower lid, and iris center.
+Let $`\vec{p}_L, \vec{p}_R, \vec{p}_U, \vec{p}_D, \vec{p}_I \in \mathbb{R}^2`$ be the pixel coordinates $`(x \cdot W,\, y \cdot H)`$ of left canthus, right canthus, upper lid, lower lid, and iris center.
 
 1. **Inter-canthal span & characteristic length:**
 
@@ -293,7 +293,7 @@ $$
 \vec{s} = \vec{p}_R - \vec{p}_L, \qquad L = \|\vec{s}\|_2
 $$
 
-   (with numerical guard $L < 10^{-6} \implies (0, 0, 0)$).
+   (with numerical guard $`L < 10^{-6} \implies (0, 0, 0)`$).
 2. **Right-handed 2D orthonormal basis attached to the eye:**
 
 $$
@@ -313,16 +313,16 @@ dx = \frac{\vec{\delta} \cdot \vec{u}_x}{L}, \qquad dy = \frac{\vec{\delta} \cdo
 $$
 
 #### Proof of Dual Invariance (Head Roll + Z Distance)
-If the driver tilts their head by a Roll angle $\phi$ around the optical axis and leans closer/farther from the webcam by a perspective scale factor $\kappa > 0$, every 2D vector in the image plane undergoes the similarity transform $\vec{v}' = \kappa R_{2D}(\phi)\vec{v}$ with $R_{2D}(\phi) \in SO(2)$:
-* The new span length is $L' = \|\kappa R_{2D}(\phi)\vec{s}\|_2 = \kappa L$.
-* The unit vectors co-rotate: $\vec{u}'_x = R_{2D}(\phi)\vec{u}_x$ and $\vec{u}'_y = R_{2D}(\phi)\vec{u}_y$.
+If the driver tilts their head by a Roll angle $\phi$ around the optical axis and leans closer/farther from the webcam by a perspective scale factor $`\kappa > 0`$, every 2D vector in the image plane undergoes the similarity transform $`\vec{v}' = \kappa R_{2D}(\phi)\vec{v}`$ with $`R_{2D}(\phi) \in SO(2)`$:
+* The new span length is $`L' = \|\kappa R_{2D}(\phi)\vec{s}\|_2 = \kappa L`$.
+* The unit vectors co-rotate: $`\vec{u}'_x = R_{2D}(\phi)\vec{u}_x`$ and $`\vec{u}'_y = R_{2D}(\phi)\vec{u}_y`$.
 * Since the dot product is invariant under orthogonal rotations:
 
 $$
 dx' = \frac{(\kappa R_{2D}(\phi)\vec{\delta}) \cdot (R_{2D}(\phi)\vec{u}_x)}{\kappa L} = \frac{\kappa (\vec{\delta} \cdot \vec{u}_x)}{\kappa L} = dx
 $$
 
-  (and similarly $dy' = dy$). Therefore `(iris_rx, iris_ry)`—computed as the binocular average $\frac{1}{2}(dx_A + dx_B)$ and $\frac{1}{2}(dy_A + dy_B)$ to reduce noise variance by $\sqrt{2}$—are **mathematically invariant to both head Roll tilt and torso lean toward the steering wheel**.
+  (and similarly $dy' = dy$). Therefore `(iris_rx, iris_ry)`—computed as the binocular average $`\frac{1}{2}(dx_A + dx_B)`$ and $`\frac{1}{2}(dy_A + dy_B)`$ to reduce noise variance by $\sqrt{2}$—are **mathematically invariant to both head Roll tilt and torso lean toward the steering wheel**.
 
 5. **Eye Aspect Ratio (EAR):**
 
@@ -348,9 +348,9 @@ $$
 \sigma_{\text{ang}} = \max_{j \in \{\psi,\theta,\phi\}} \mathrm{std}(\text{euler}_j), \qquad \sigma_{\text{pos}} = \max_{k \in \{x,y,z\}} \mathrm{std}(t_k)
 $$
 
-   If $\sigma_{\text{ang}} > \theta_{\mathrm{stab}}$ ($2.5^\circ$) or $\sigma_{\text{pos}} > d_{\mathrm{stab}}$ ($1.5\text{ cm}$), the driver is still settling in the seat: older samples are trimmed down to the latest 10 (`self.progress = 0.25`) until the head stabilizes.
-2. **Robust median estimation:** neutral translation $\vec{t}_0$, iris center $\vec{\text{iris}}_0$, and eyelid opening $\text{ear}_0$ (filtered to open-eye frames $\text{ear} > 0.08$) use the **median** (`np.median`), making zeroing immune to a single blink or outlier spike during the 1.5s window.
-3. **SVD projection of mean rotation onto $SO(3)$:** the element-wise arithmetic mean $\bar{R} = \frac{1}{N}\sum_{i=1}^N R_i$ of rotation matrices **no longer belongs to $SO(3)$** ($\bar{R}^T \bar{R} \neq I$). `orthogonalize_rotation` finds the closest proper rotation matrix in Frobenius norm ($\arg\min_{R \in SO(3)} \|R - \bar{R}\|_F$, Wahba/Kabsch problem) via Singular Value Decomposition $\bar{R} = U \Sigma V^T$:
+   If $`\sigma_{\text{ang}} > \theta_{\mathrm{stab}}`$ ($2.5^\circ$) or $`\sigma_{\text{pos}} > d_{\mathrm{stab}}`$ ($1.5\text{ cm}$), the driver is still settling in the seat: older samples are trimmed down to the latest 10 (`self.progress = 0.25`) until the head stabilizes.
+2. **Robust median estimation:** neutral translation $`\vec{t}_0`$, iris center $`\vec{\text{iris}}_0`$, and eyelid opening $`\text{ear}_0`$ (filtered to open-eye frames $`\text{ear} > 0.08`$) use the **median** (`np.median`), making zeroing immune to a single blink or outlier spike during the 1.5s window.
+3. **SVD projection of mean rotation onto $SO(3)$:** the element-wise arithmetic mean $`\bar{R} = \frac{1}{N}\sum_{i=1}^N R_i`$ of rotation matrices **no longer belongs to $SO(3)$** ($\bar{R}^T \bar{R} \neq I$). `orthogonalize_rotation` finds the closest proper rotation matrix in Frobenius norm ($`\arg\min_{R \in SO(3)} \|R - \bar{R}\|_F`$, Wahba/Kabsch problem) via Singular Value Decomposition $\bar{R} = U \Sigma V^T$:
 
 $$
 R_0 = U \begin{bmatrix} 1 & 0 & 0 \\ 0 & 1 & 0 \\ 0 & 0 & \mathrm{sgn}(\det(U V^T)) \end{bmatrix} V^T \in SO(3)
@@ -358,18 +358,18 @@ $$
 
 where the $(3,3)$ sign term prevents improper reflections ($\det = -1$, $O(3) \setminus SO(3)$).
 
-### 5.2 Cross-Axis Decoupling: Why a Tilted Webcam Causes Parasitic Roll & How $R_0^T$ Cancels It
+### 5.2 Cross-Axis Decoupling: Why a Tilted Webcam Causes Parasitic Roll & How $`R_0^T`$ Cancels It
 
 In 95% of Sim Racing rigs, the webcam is not at eye level (where the center of the monitor sits), but **perched on top of the monitor tilted downward by $\alpha \approx 15^\circ\text{--}25^\circ$** (or mounted below the monitor tilted upward).
 
 #### The Geometric Problem
-Suppose the camera is pitched down by $\alpha$ and the driver performs a **pure Yaw rotation of angle $\psi$ around their own vertical neck axis** ($\vec{y}_{\text{head}}$):
-* In camera coordinates, the driver's neck axis is not $\vec{y}_{\text{cam}}$, but lies in the $YZ$ plane tilted by $\alpha$: $\vec{n}_{\text{cam}} = [0,\, \cos\alpha,\, \sin\alpha]^T$.
-* Rotating around $\vec{n}_{\text{cam}}$ produces a $\psi \cos\alpha$ component around $\vec{y}_{\text{cam}}$ (Yaw) **plus a parasitic $\psi \sin\alpha$ component around $\vec{z}_{\text{cam}}$ (Roll)!**
-* Naively subtracting raw Euler angles ($\psi_{\text{cam}} - \psi_0,\, \theta_{\text{cam}} - \theta_0,\, \phi_{\text{cam}} - \phi_0$) means turning your head $30^\circ$ toward an apex with a $20^\circ$-tilted webcam falsely tilts the cockpit horizon by $30^\circ \sin(20^\circ) \approx \mathbf{10.3^\circ}$ of Roll.
+Suppose the camera is pitched down by $\alpha$ and the driver performs a **pure Yaw rotation of angle $\psi$ around their own vertical neck axis** ($`\vec{y}_{\text{head}}`$):
+* In camera coordinates, the driver's neck axis is not $`\vec{y}_{\text{cam}}`$, but lies in the $YZ$ plane tilted by $\alpha$: $`\vec{n}_{\text{cam}} = [0,\, \cos\alpha,\, \sin\alpha]^T`$.
+* Rotating around $`\vec{n}_{\text{cam}}`$ produces a $\psi \cos\alpha$ component around $`\vec{y}_{\text{cam}}`$ (Yaw) **plus a parasitic $\psi \sin\alpha$ component around $`\vec{z}_{\text{cam}}`$ (Roll)!**
+* Naively subtracting raw Euler angles ($`\psi_{\text{cam}} - \psi_0,\, \theta_{\text{cam}} - \theta_0,\, \phi_{\text{cam}} - \phi_0`$) means turning your head $30^\circ$ toward an apex with a $20^\circ$-tilted webcam falsely tilts the cockpit horizon by $30^\circ \sin(20^\circ) \approx \mathbf{10.3^\circ}$ of Roll.
 
 #### The $SO(3)$ Solution (`compute_relative_head_pose`)
-During neutral calibration, $R_0$ already encodes the exact orientation of the anatomical skull frame relative to the tilted webcam frame. Left-multiplying by $R_0^T = R_0^{-1}$ (plus optional fine horizon trim $R_{\text{offset}} = R_y(\psi_{\text{off}}) R_x(\theta_{\text{off}})$):
+During neutral calibration, $`R_0`$ already encodes the exact orientation of the anatomical skull frame relative to the tilted webcam frame. Left-multiplying by $`R_0^T = R_0^{-1}`$ (plus optional fine horizon trim $`R_{\text{offset}} = R_y(\psi_{\text{off}}) R_x(\theta_{\text{off}})`$):
 
 $$
 R_{\text{basis}} = R_{\text{offset}}\, R_0^T
@@ -383,16 +383,16 @@ $$
 \vec{t}_{\text{rel}} = R_{\text{basis}}\, (\vec{t}_{\text{curr}} - \vec{t}_0) = R_{\text{offset}}\, R_0^T\, (\vec{t}_{\text{curr}} - \vec{t}_0)
 $$
 
-Since a driver rotation around their anatomical axis $\vec{u}_{\text{head}}$ writes in camera space as $R_{\text{curr}} = R_0 R_{\text{head}}(\vec{u}_{\text{head}}, \psi)$, left-multiplying by $R_0^T$ yields:
+Since a driver rotation around their anatomical axis $`\vec{u}_{\text{head}}`$ writes in camera space as $`R_{\text{curr}} = R_0 R_{\text{head}}(\vec{u}_{\text{head}}, \psi)`$, left-multiplying by $`R_0^T`$ yields:
 
 $$
 R_0^T R_{\text{curr}} = R_0^T R_0 R_{\text{head}}(\vec{u}_{\text{head}}, \psi) = R_{\text{head}}(\vec{u}_{\text{head}}, \psi)
 $$
 
-The physical webcam tilt $R_0$ **cancels algebraically** on both rotations and translation $\vec{t}_{\text{curr}} - \vec{t}_0$ (so leaning forward toward the windshield produces pure $Z$ zoom without false vertical $Y$ drop).
+The physical webcam tilt $`R_0`$ **cancels algebraically** on both rotations and translation $`\vec{t}_{\text{curr}} - \vec{t}_0`$ (so leaning forward toward the windshield produces pure $Z$ zoom without false vertical $Y$ drop).
 
 #### Intrinsic `Y-X-Z` Tait-Bryan Decomposition
-From $R_{\text{rel}}$, final angles $(\psi, \theta, \phi) = (\text{Yaw}, \text{Pitch}, \text{Roll})$ are extracted in `rotation_matrix_to_euler_deg` using intrinsic `Y-X-Z` factorization:
+From $`R_{\text{rel}}`$, final angles $(\psi, \theta, \phi) = (\text{Yaw}, \text{Pitch}, \text{Roll})$ are extracted in `rotation_matrix_to_euler_deg` using intrinsic `Y-X-Z` factorization:
 
 $$
 R_{\text{rel}} = R_y(\psi)\, R_x(\theta)\, R_z(\phi)
@@ -414,16 +414,16 @@ Choosing `Y-X-Z` places the Gimbal Lock singularity at $\text{Pitch} = \pm 90^\c
 
 ### 5.3 Standardized 5-Point Ridge Regression (`fit_5point_gaze`)
 
-Without 5-point calibration (`gaze_matrix is None`), `map_iris_to_degrees` applies decoupled default gains (`default_eye_gain_yaw = 140.0`, `default_eye_gain_pitch = 110.0` °/unit) to $(dx, dy) = (\text{iris}_{rx} - \text{iris}_{0,x},\, \text{iris}_{ry} - \text{iris}_{0,y})$.
+Without 5-point calibration (`gaze_matrix is None`), `map_iris_to_degrees` applies decoupled default gains (`default_eye_gain_yaw = 140.0`, `default_eye_gain_pitch = 110.0` °/unit) to $`(dx, dy) = (\text{iris}_{rx} - \text{iris}_{0,x},\, \text{iris}_{ry} - \text{iris}_{0,y})`$.
 
-The 5-Point Wizard samples $(dx_i, dy_i)$ at center $(0, 0)$ and 4 corners $(\pm \frac{\text{FOV}_H}{2},\, \pm \frac{\text{FOV}_V}{2})$ and fits an **affine matrix $M \in \mathbb{R}^{2 \times 3}$**:
+The 5-Point Wizard samples $`(dx_i, dy_i)`$ at center $(0, 0)$ and 4 corners $`(\pm \frac{\text{FOV}_H}{2},\, \pm \frac{\text{FOV}_V}{2})`$ and fits an **affine matrix $M \in \mathbb{R}^{2 \times 3}$**:
 
 $$
 \begin{bmatrix} \psi_{\text{eye}} \\ \theta_{\text{eye}} \end{bmatrix} = M \begin{bmatrix} 1 \\ dx \\ dy \end{bmatrix}
 $$
 
 #### Why Anisotropic Column Standardization Is Necessary
-Anatomically and perspectively, vertical normalized iris excursion $dy$ (often $\pm 0.025$ units, partially occluded by the upper eyelid when looking down) is **2–3× smaller** than horizontal excursion $dx$ ($\pm 0.07$ units). Unscaled Ridge regression $(X^T X + \lambda I)^{-1} X^T Y$ would either over-penalize Pitch (since $\sum dy_i^2 \ll \sum dx_i^2$) or explode vertical gain when eyelids squint.
+Anatomically and perspectively, vertical normalized iris excursion $dy$ (often $\pm 0.025$ units, partially occluded by the upper eyelid when looking down) is **2–3× smaller** than horizontal excursion $dx$ ($\pm 0.07$ units). Unscaled Ridge regression $(X^T X + \lambda I)^{-1} X^T Y$ would either over-penalize Pitch (since $`\sum dy_i^2 \ll \sum dx_i^2`$) or explode vertical gain when eyelids squint.
 
 `fit_5point_gaze` (`calibration.py`, lines 297–307) resolves conditioning in three steps:
 1. **Standardization with physiological anti-degeneracy floors:**
@@ -448,7 +448,7 @@ $$
 W_{1,:} \leftarrow \frac{W_{1,:}}{s_x}, \qquad W_{2,:} \leftarrow \frac{W_{2,:}}{s_y}, \qquad M = W^T \in \mathbb{R}^{2 \times 3}
 $$
 
-   Linear gains $M_{:, 1:3}$ are clipped to **`[-450.0, 450.0]` °/unit** (`np.clip`), while `has_extreme_gaze_gain(config, limit=450.0)` triggers the `gaze_high_gain_warn` diagnostic in the Web UI if any gain saturates.
+   Linear gains $`M_{:, 1:3}`$ are clipped to **`[-450.0, 450.0]` °/unit** (`np.clip`), while `has_extreme_gaze_gain(config, limit=450.0)` triggers the `gaze_high_gain_warn` diagnostic in the Web UI if any gain saturates.
 
 ---
 
@@ -456,17 +456,17 @@ $$
 
 ### 6.1 Discrete Equations of the 1€ Filter (`OneEuroFilter`)
 
-A fixed-cutoff RC low-pass filter forces an impossible compromise in Sim Racing: a low cutoff ($0.8\text{ Hz}$) kills pixel jitter on straights but adds $>120\text{ ms}$ phase lag when turning toward an apex; a high cutoff ($5\text{ Hz}$) feels snappy but shakes the camera.
+A fixed-cutoff RC low-pass filter forces an impossible compromise in Sim Racing: a low cutoff ($0.8\text{ Hz}$) kills pixel jitter on straights but adds $`>120\text{ ms}`$ phase lag when turning toward an apex; a high cutoff ($5\text{ Hz}$) feels snappy but shakes the camera.
 
-The **Casiez et al. 1€ Filter** (`OneEuroFilter` in `filters.py`) adapts the cutoff frequency $f_c$ dynamically at every sample $k$ proportionally to the signal's filtered velocity:
+The **Casiez et al. 1€ Filter** (`OneEuroFilter` in `filters.py`) adapts the cutoff frequency $`f_c`$ dynamically at every sample $k$ proportionally to the signal's filtered velocity:
 
-1. **Exponential smoothing factor for step $\Delta t_k = \max(t_k - t_{k-1},\, 10^{-4})$:**
+1. **Exponential smoothing factor for step $`\Delta t_k = \max(t_k - t_{k-1},\, 10^{-4})`$:**
 
 $$
 \tau(f) = \frac{1}{2\pi \max(f, 10^{-4})}, \qquad \alpha(\Delta t, f) = \frac{1}{1 + \frac{\tau(f)}{\Delta t}}
 $$
 
-2. **Filtered first-derivative estimate (fixed cutoff $f_{c,d} = f_{c,d}$):**
+2. **Filtered first-derivative estimate (fixed cutoff $`f_{c,d} = f_{c,d}`$):**
 
 $$
 \dot{x}_k = \frac{x_k - \hat{x}_{k-1}}{\Delta t_k}, \qquad \hat{\dot{x}}_k = \alpha(\Delta t_k, f_{c,d})\,\dot{x}_k + \big(1 - \alpha(\Delta t_k, f_{c,d})\big)\,\hat{\dot{x}}_{k-1}
@@ -486,19 +486,19 @@ $$
 
 ### 6.2 $C^1$ Deadzone Continuity (`soft_deadzone` & `_radial_eye_deadzone`)
 
-A classic linear "hard-knee" deadzone ($f_{C^0}(x) = \max(0, |x| - d)\mathrm{sgn}(x)$) is position-continuous ($C^0$) but has a **first-derivative jump** at $|x| = d$ ($f'_{C^0}(d^-) = 0 \neq f'_{C^0}(d^+) = 1$). Amplified by curve gain (e.g. `2.8` on Yaw), this causes a noticeable **stick-slip jump** when leaving center.
+A classic linear "hard-knee" deadzone ($`f_{C^0}(x) = \max(0, |x| - d)\mathrm{sgn}(x)`$) is position-continuous ($C^0$) but has a **first-derivative jump** at $|x| = d$ ($`f'_{C^0}(d^-) = 0 \neq f'_{C^0}(d^+) = 1`$). Amplified by curve gain (e.g. `2.8` on Yaw), this causes a noticeable **stick-slip jump** when leaving center.
 
-`soft_deadzone(value, deadzone, knee_ratio=0.5)` inserts a parabolic transition knee of width $k = \max(10^{-6},\, 0.5 \cdot d)$ for $u = |x| - d > 0$:
+`soft_deadzone(value, deadzone, knee_ratio=0.5)` inserts a parabolic transition knee of width $`k = \max(10^{-6},\, 0.5 \cdot d)`$ for $`u = |x| - d > 0`$:
 
 $$
 f(x) = \mathrm{sgn}(x) \cdot \begin{cases} 0 & \text{if } |x| \le d \\[6pt] \dfrac{u^2}{2k} & \text{if } 0 < u < k \\[8pt] u - \dfrac{k}{2} & \text{if } u \ge k \end{cases}
 $$
 
-At $|x| = d$, $f(d) = 0$ and $f'(d^+) = 0$ (**zero-slope departure from center**); at $u = k$, both value and slope match $u - k/2$ ($C^1$ continuity). For eye gaze (`_radial_eye_deadzone`), `soft_deadzone` is applied **radially on Euclidean norm** $r = \sqrt{\psi_e^2 + \theta_e^2}$ to avoid an unnatural axial "dead cross" on diagonal glances.
+At $|x| = d$, $f(d) = 0$ and $f'(d^+) = 0$ (**zero-slope departure from center**); at $u = k$, both value and slope match $u - k/2$ ($C^1$ continuity). For eye gaze (`_radial_eye_deadzone`), `soft_deadzone` is applied **radially on Euclidean norm** $`r = \sqrt{\psi_e^2 + \theta_e^2}`$ to avoid an unnatural axial "dead cross" on diagonal glances.
 
 ### 6.3 Adaptive `BlinkGate` & Cubic `FaceLossSmoother`
 
-* **`BlinkGate` (`filters.py`):** during a blink (~100–180 ms), the descending eyelid pushes iris landmarks `468`/`473` downward (false vertical spike up to $15^\circ$). When $\text{EAR} < \max(0.12,\; \text{EAR}_{\text{base}} \cdot r_{\mathrm{th}})$, `BlinkGate` freezes `_last_valid_gaze` for `blink_hold_ms` (`150 ms`). When eyes are clearly open ($\text{EAR} > 1.15 \cdot \text{EAR}_{\text{th}}$), the baseline tracks ambient lighting via IIR: $\text{EAR}_{\text{base}} \leftarrow 0.98\,\text{EAR}_{\text{base}} + 0.02\,\text{EAR}$.
+* **`BlinkGate` (`filters.py`):** during a blink (~100–180 ms), the descending eyelid pushes iris landmarks `468`/`473` downward (false vertical spike up to $15^\circ$). When $`\text{EAR} < \max(0.12,\; \text{EAR}_{\text{base}} \cdot r_{\mathrm{th}})`$, `BlinkGate` freezes `_last_valid_gaze` for `blink_hold_ms` (`150 ms`). When eyes are clearly open ($`\text{EAR} > 1.15 \cdot \text{EAR}_{\text{th}}`$), the baseline tracks ambient lighting via IIR: $`\text{EAR}_{\text{base}} \leftarrow 0.98\,\text{EAR}_{\text{base}} + 0.02\,\text{EAR}`$.
 * **`FaceLossSmoother` (`filters.py`):** holds the last valid 6DoF pose for `HOLD_S = 0.15 s` (masking 1–5 frame dropouts), then smoothly decays all 6 axes to zero over `return_duration_s` (`1.0 s`) via a **cubic Hermite smoothstep** $\gamma(\alpha) = \alpha^2(3 - 2\alpha)$.
 
 ### 6.4 Pre-Fusion Inversion Architecture & Legacy Profile Migration
@@ -529,7 +529,7 @@ A webcam delivers frames every $16.67\text{ ms}$ (60 FPS) or $33.33\text{ ms}$ (
 
 ### 7.2 `spring` Mode: Exact Analytical `SmoothCD` + Exponentially Decaying Micro-Prediction
 
-Default `spring` mode integrates a **critically damped** ($\zeta = 1$) 2nd-order spring-damper $\ddot{x} + 2\omega\dot{x} + \omega^2(x - x_{\text{target}}) = 0$ via its **exact closed-form analytical solution** (unconditionally stable for any $\Delta t$, sharing one `math.exp(-omega * dt)` across all 6 axes):
+Default `spring` mode integrates a **critically damped** ($\zeta = 1$) 2nd-order spring-damper $`\ddot{x} + 2\omega\dot{x} + \omega^2(x - x_{\text{target}}) = 0`$ via its **exact closed-form analytical solution** (unconditionally stable for any $\Delta t$, sharing one `math.exp(-omega * dt)` across all 6 axes):
 
 $$
 d_0 = x_n - x_{\text{target}}, \qquad c = (v_n + \omega\, d_0)\,\Delta t, \qquad E = e^{-\omega \Delta t}
@@ -539,16 +539,16 @@ $$
 v_{n+1} = (v_n - \omega\, c)\, E, \qquad x_{n+1} = x_{\text{target}} + (d_0 + c)\, E
 $$
 
-To prevent *stop-and-go* pulsing if `auto_exposure` drops webcam cadence to 25 FPS ($\Delta t_{\text{cam}} = 40\text{ ms}$), `push_target` tracks $\Delta t_{\text{cam}}$ via IIR ($\Delta t_{\text{cam}} \leftarrow 0.8\,\Delta t_{\text{cam}} + 0.2\,\mathrm{clamp}(\Delta t_s, 0.004, 0.100)$) and enforces $\tau_{\text{eff}} = \max(T_{\mathrm{smooth}}/1000,\; 1.15\,\Delta t_{\text{cam}})$ with $\omega = 2 / \tau_{\text{eff}}$. An optional micro-prediction (`prediction_ms = 4.0 ms`) decays exponentially to zero within $2\,\Delta t_{\text{cam}}$ (`lead = T_pred * exp(-age / max(cam_dt, 0.012))`) and clamps offset to `[-12.0, +12.0]`.
+To prevent *stop-and-go* pulsing if `auto_exposure` drops webcam cadence to 25 FPS ($`\Delta t_{\text{cam}} = 40\text{ ms}`$), `push_target` tracks $`\Delta t_{\text{cam}}`$ via IIR ($`\Delta t_{\text{cam}} \leftarrow 0.8\,\Delta t_{\text{cam}} + 0.2\,\mathrm{clamp}(\Delta t_s, 0.004, 0.100)`$) and enforces $`\tau_{\text{eff}} = \max(T_{\mathrm{smooth}}/1000,\; 1.15\,\Delta t_{\text{cam}})`$ with $`\omega = 2 / \tau_{\text{eff}}`$. An optional micro-prediction (`prediction_ms = 4.0 ms`) decays exponentially to zero within $`2\,\Delta t_{\text{cam}}`$ (`lead = T_pred * exp(-age / max(cam_dt, 0.012))`) and clamps offset to `[-12.0, +12.0]`.
 
 ### 7.3 `hermite` Mode: Zero-Overshoot Monotone Cubic Splines
 
-For exact point-to-point interpolation at the cost of **+1 webcam frame ($\Delta t_{\text{cam}}$) of structural latency**, `hermite` evaluates cubic Hermite basis polynomials on $u \in [0, 1]$ with Fritsch-Carlson-inspired monotone tangent clamping (`_clamp_monotone_tangent`: zero tangent on reversal/plateau, otherwise $|m| \le 2.5|\Delta|$), guaranteeing **zero overshoot**.
+For exact point-to-point interpolation at the cost of **+1 webcam frame ($`\Delta t_{\text{cam}}`$) of structural latency**, `hermite` evaluates cubic Hermite basis polynomials on $u \in [0, 1]$ with Fritsch-Carlson-inspired monotone tangent clamping (`_clamp_monotone_tangent`: zero tangent on reversal/plateau, otherwise $|m| \le 2.5|\Delta|$), guaranteeing **zero overshoot**.
 
 | Mode | Added Latency | Overshoot | Variable-FPS Behavior | Ideal Use Case |
 | :--- | :---: | :---: | :--- | :--- |
-| **`spring` (Default)** | **~0 ms** (compensated by `prediction_ms`) | None ($\zeta = 1$, clamped prediction) | Self-adapting ($\tau_{\text{eff}} \ge 1.15\,\Delta t_{\text{cam}}$) | Competitive GT / Formula / Rally |
-| **`hermite`** | $+1\,\Delta t_{\text{cam}}$ (16–33 ms) | **Mathematically 0** (monotone tangents) | Exact at sampled nodes | Relaxed driving / Truck Sim / Streaming |
+| **`spring` (Default)** | **~0 ms** (compensated by `prediction_ms`) | None ($\zeta = 1$, clamped prediction) | Self-adapting ($`\tau_{\text{eff}} \ge 1.15\,\Delta t_{\text{cam}}`$) | Competitive GT / Formula / Rally |
+| **`hermite`** | $`+1\,\Delta t_{\text{cam}}`$ (16–33 ms) | **Mathematically 0** (monotone tangents) | Exact at sampled nodes | Relaxed driving / Truck Sim / Streaming |
 | **`off`** | 0 ms | 0 | *Sample-and-hold* steps | Raw debug or external OpenTrack filter |
 
 ### 7.4 Beating the Windows 11 Scheduler / EcoQoS (`_HighResPeriodicTimer`)
@@ -818,7 +818,7 @@ La configurazione sceglie deliberatamente:
 * `running_mode=RunningMode.VIDEO`: a differenza di `IMAGE` (che riesegue il pesante *Face Detector* BlazeFace sull'intero fotogramma ad ogni chiamata), la modalità `VIDEO` usa il bounding-box proiettato dai landmark del frame $k-1$ per ritagliare la ROI del frame $k$, abbattendo la latenza a ~4 ms e riducendo drasticamente il rumore ad alta frequenza sui contorni oculari.
 * `output_facial_transformation_matrixes=True` e `output_face_blendshapes=False`: disattivare le 52 blendshape espressive risparmia un intero ramo MLP non necessario per il Sim Racing.
 
-**Il vincolo del timestamp strettamente monotono:** il grafo interno C++ `FlowLimiterCalculator` / `PacketCloner` di MediaPipe in modalità `VIDEO` solleva un'eccezione fatale `ValueError` se riceve due frame con timestamp in millisecondi uguali o decrescenti (situazione possibile ad alti FPS quando due letture distano $< 1\text{ ms}$ dopo quantizzazione intera, o su reset di test sintetici). `process_frame` impone quindi l'invariante:
+**Il vincolo del timestamp strettamente monotono:** il grafo interno C++ `FlowLimiterCalculator` / `PacketCloner` di MediaPipe in modalità `VIDEO` solleva un'eccezione fatale `ValueError` se riceve due frame con timestamp in millisecondi uguali o decrescenti (situazione possibile ad alti FPS quando due letture distano $`< 1\text{ ms}`$ dopo quantizzazione intera, o su reset di test sintetici). `process_frame` impone quindi l'invariante:
 
 $$
 t_{\text{ms}}^{(k)} = \max\!\left(\lfloor 1000 \cdot t_s^{(k)} \rfloor,\; t_{\text{ms}}^{(k-1)} + 1\right)
@@ -867,7 +867,7 @@ Nello spazio immagine (sia con `flip_horizontal=True` che `False`), entrambi gli
 * **`_EYE_B = (362, 263, 386, 374, 473)`**: cantus sinistro `362` (interno sinistro del soggetto), cantus destro `263` (esterno), palpebra superiore `386`, palpebra inferiore `374`, centro iride `473`.
 
 #### Formulazione Analitica
-Siano $\vec{p}_L, \vec{p}_R, \vec{p}_U, \vec{p}_D, \vec{p}_I \in \mathbb{R}^2$ le coordinate in pixel $(x \cdot W,\, y \cdot H)$ rispettivamente di cantus sinistro, cantus destro, palpebra superiore, palpebra inferiore e centro dell'iride.
+Siano $`\vec{p}_L, \vec{p}_R, \vec{p}_U, \vec{p}_D, \vec{p}_I \in \mathbb{R}^2`$ le coordinate in pixel $`(x \cdot W,\, y \cdot H)`$ rispettivamente di cantus sinistro, cantus destro, palpebra superiore, palpebra inferiore e centro dell'iride.
 
 1. **Vettore di apertura palpebrale e norma caratteristica:**
 
@@ -875,7 +875,7 @@ $$
 \vec{s} = \vec{p}_R - \vec{p}_L, \qquad L = \|\vec{s}\|_2
 $$
 
-   (con guardia numerica $L < 10^{-6} \implies (0, 0, 0)$).
+   (con guardia numerica $`L < 10^{-6} \implies (0, 0, 0)`$).
 2. **Base ortonormale destrorsa 2D solidale all'occhio:**
 
 $$
@@ -895,16 +895,16 @@ dx = \frac{\vec{\delta} \cdot \vec{u}_x}{L}, \qquad dy = \frac{\vec{\delta} \cdo
 $$
 
 #### Dimostrazione della Doppia Invarianza (Roll + Distanza Z)
-Se il pilota inclina la testa di un angolo di Roll $\phi$ attorno all'asse ottico e si avvicina/allontana dalla webcam di un fattore di scala prospettico $\kappa > 0$, tutti i vettori 2D nel piano immagine subiscono la trasformazione di similitudine $\vec{v}' = \kappa R_{2D}(\phi)\vec{v}$ con $R_{2D}(\phi) \in SO(2)$:
-* La nuova norma vale $L' = \|\kappa R_{2D}(\phi)\vec{s}\|_2 = \kappa L$.
-* I nuovi versori ruotano solidalmente: $\vec{u}'_x = R_{2D}(\phi)\vec{u}_x$ e $\vec{u}'_y = R_{2D}(\phi)\vec{u}_y$.
+Se il pilota inclina la testa di un angolo di Roll $\phi$ attorno all'asse ottico e si avvicina/allontana dalla webcam di un fattore di scala prospettico $`\kappa > 0`$, tutti i vettori 2D nel piano immagine subiscono la trasformazione di similitudine $`\vec{v}' = \kappa R_{2D}(\phi)\vec{v}`$ con $`R_{2D}(\phi) \in SO(2)`$:
+* La nuova norma vale $`L' = \|\kappa R_{2D}(\phi)\vec{s}\|_2 = \kappa L`$.
+* I nuovi versori ruotano solidalmente: $`\vec{u}'_x = R_{2D}(\phi)\vec{u}_x`$ e $`\vec{u}'_y = R_{2D}(\phi)\vec{u}_y`$.
 * Il prodotto scalare è invariante per rotazioni ortogonali:
 
 $$
 dx' = \frac{(\kappa R_{2D}(\phi)\vec{\delta}) \cdot (R_{2D}(\phi)\vec{u}_x)}{\kappa L} = \frac{\kappa (\vec{\delta} \cdot \vec{u}_x)}{\kappa L} = dx
 $$
 
-  (e analogamente $dy' = dy$). Pertanto `(iris_rx, iris_ry)` — ottenuti come media binoculare $\frac{1}{2}(dx_A + dx_B)$ e $\frac{1}{2}(dy_A + dy_B)$ per abbattere la varianza del rumore di $\sqrt{2}$ — sono **esattamente invarianti sia all'inclinazione Roll della testa sia allo zoom/avanzamento del busto verso il volante**.
+  (e analogamente $dy' = dy$). Pertanto `(iris_rx, iris_ry)` — ottenuti come media binoculare $`\frac{1}{2}(dx_A + dx_B)`$ e $`\frac{1}{2}(dy_A + dy_B)`$ per abbattere la varianza del rumore di $\sqrt{2}$ — sono **esattamente invarianti sia all'inclinazione Roll della testa sia allo zoom/avanzamento del busto verso il volante**.
 
 5. **Eye Aspect Ratio (EAR):**
 
@@ -930,9 +930,9 @@ $$
 \sigma_{\text{ang}} = \max_{j \in \{\psi,\theta,\phi\}} \mathrm{std}(\text{euler}_j), \qquad \sigma_{\text{pos}} = \max_{k \in \{x,y,z\}} \mathrm{std}(t_k)
 $$
 
-   Se $\sigma_{\text{ang}} > \theta_{\mathrm{stab}}$ ($2.5^\circ$) oppure $\sigma_{\text{pos}} > d_{\mathrm{stab}}$ ($1.5\text{ cm}$), l'utente si sta ancora sistemando sul sedile: il buffer scarta i campioni vecchi conservando solo gli ultimi 10 (`self.progress = 0.25`) finché la testa non si stabilizza.
-2. **Stima robusta tramite mediana:** per traslazione neutra $\vec{t}_0$, centro irideo $\vec{\text{iris}}_0$ e apertura palpebrale $\text{ear}_0$ (filtrata sui soli frame ad occhi aperti con $\text{ear} > 0.08$) viene usata la **mediana** (`np.median`), rendendo lo zero completamente immune ad un eventuale battito di ciglia o spike singolo durante il secondo e mezzo di taratura.
-3. **Proiezione della rotazione media su $SO(3)$ via SVD:** la media aritmetica elemento per elemento $\bar{R} = \frac{1}{N}\sum_{i=1}^N R_i$ di matrici di rotazione **non appartiene più a $SO(3)$** ($\bar{R}^T \bar{R} \neq I$). La funzione `orthogonalize_rotation` trova la matrice di rotazione propria più vicina in norma di Frobenius ($\arg\min_{R \in SO(3)} \|R - \bar{R}\|_F$, problema di Wahba/Kabsch) tramite Decomposizione ai Valori Singolari $\bar{R} = U \Sigma V^T$:
+   Se $`\sigma_{\text{ang}} > \theta_{\mathrm{stab}}`$ ($2.5^\circ$) oppure $`\sigma_{\text{pos}} > d_{\mathrm{stab}}`$ ($1.5\text{ cm}$), l'utente si sta ancora sistemando sul sedile: il buffer scarta i campioni vecchi conservando solo gli ultimi 10 (`self.progress = 0.25`) finché la testa non si stabilizza.
+2. **Stima robusta tramite mediana:** per traslazione neutra $`\vec{t}_0`$, centro irideo $`\vec{\text{iris}}_0`$ e apertura palpebrale $`\text{ear}_0`$ (filtrata sui soli frame ad occhi aperti con $`\text{ear} > 0.08`$) viene usata la **mediana** (`np.median`), rendendo lo zero completamente immune ad un eventuale battito di ciglia o spike singolo durante il secondo e mezzo di taratura.
+3. **Proiezione della rotazione media su $SO(3)$ via SVD:** la media aritmetica elemento per elemento $`\bar{R} = \frac{1}{N}\sum_{i=1}^N R_i`$ di matrici di rotazione **non appartiene più a $SO(3)$** ($\bar{R}^T \bar{R} \neq I$). La funzione `orthogonalize_rotation` trova la matrice di rotazione propria più vicina in norma di Frobenius ($`\arg\min_{R \in SO(3)} \|R - \bar{R}\|_F`$, problema di Wahba/Kabsch) tramite Decomposizione ai Valori Singolari $\bar{R} = U \Sigma V^T$:
 
 $$
 R_0 = U \begin{bmatrix} 1 & 0 & 0 \\ 0 & 1 & 0 \\ 0 & 0 & \mathrm{sgn}(\det(U V^T)) \end{bmatrix} V^T \in SO(3)
@@ -940,18 +940,18 @@ $$
 
 dove l'elemento $(3,3)$ previene qualsiasi riflessione impropria ($\det = -1$, gruppo $O(3) \setminus SO(3)$).
 
-### 5.2 Cross-Axis Decoupling: Perché una Webcam Inclinata Genera Roll Parassita e Come $R_0^T$ lo Annulla
+### 5.2 Cross-Axis Decoupling: Perché una Webcam Inclinata Genera Roll Parassita e Come $`R_0^T`$ lo Annulla
 
 Nel 95% delle postazioni Sim Racing, la webcam non è all'altezza degli occhi (dove c'è il centro del monitor), ma è **appoggiata sul bordo superiore del monitor e inclinata verso il basso di $\alpha \approx 15^\circ\text{--}25^\circ$** (oppure montata sotto il monitor inclinata verso l'alto).
 
 #### Il Problema Geometrico
-Supponiamo che la camera sia inclinata di un angolo di Pitch $\alpha$ e che il pilota compia una **rotazione pura di Yaw di angolo $\psi$ attorno all'asse verticale del proprio collo** ($\vec{y}_{\text{head}}$):
-* Nel riferimento della camera, l'asse del collo del pilota non coincide con $\vec{y}_{\text{cam}}$, ma giace nel piano $YZ$ inclinato di $\alpha$: $\vec{n}_{\text{cam}} = [0,\, \cos\alpha,\, \sin\alpha]^T$.
-* Una rotazione attorno a $\vec{n}_{\text{cam}}$ possiede una componente $\psi \cos\alpha$ attorno a $\vec{y}_{\text{cam}}$ (Yaw) **e una componente parassita $\psi \sin\alpha$ attorno a $\vec{z}_{\text{cam}}$ (Roll)!**
-* Se ci si limitasse a sottrarre gli angoli di Eulero grezzi ($\psi_{\text{cam}} - \psi_0,\, \theta_{\text{cam}} - \theta_0,\, \phi_{\text{cam}} - \phi_0$), girando la testa di $30^\circ$ verso l'apice di una curva con una webcam inclinata di $20^\circ$, l'orizzonte virtuale nell'abitacolo si inclinerebbe falsamente di $30^\circ \sin(20^\circ) \approx \mathbf{10.3^\circ}$ di Roll!
+Supponiamo che la camera sia inclinata di un angolo di Pitch $\alpha$ e che il pilota compia una **rotazione pura di Yaw di angolo $\psi$ attorno all'asse verticale del proprio collo** ($`\vec{y}_{\text{head}}`$):
+* Nel riferimento della camera, l'asse del collo del pilota non coincide con $`\vec{y}_{\text{cam}}`$, ma giace nel piano $YZ$ inclinato di $\alpha$: $`\vec{n}_{\text{cam}} = [0,\, \cos\alpha,\, \sin\alpha]^T`$.
+* Una rotazione attorno a $`\vec{n}_{\text{cam}}`$ possiede una componente $\psi \cos\alpha$ attorno a $`\vec{y}_{\text{cam}}`$ (Yaw) **e una componente parassita $\psi \sin\alpha$ attorno a $`\vec{z}_{\text{cam}}`$ (Roll)!**
+* Se ci si limitasse a sottrarre gli angoli di Eulero grezzi ($`\psi_{\text{cam}} - \psi_0,\, \theta_{\text{cam}} - \theta_0,\, \phi_{\text{cam}} - \phi_0`$), girando la testa di $30^\circ$ verso l'apice di una curva con una webcam inclinata di $20^\circ$, l'orizzonte virtuale nell'abitacolo si inclinerebbe falsamente di $30^\circ \sin(20^\circ) \approx \mathbf{10.3^\circ}$ di Roll!
 
 #### La Soluzione in $SO(3)$ (`compute_relative_head_pose`)
-Durante la taratura neutra, la posa catturata $R_0$ codifica già l'orientamento esatto della terna anatomica del cranio rispetto alla terna ottica della webcam inclinata. Operando il cambio di base a sinistra tramite la trasposta $R_0^T = R_0^{-1}$ (ed eventuale correzione fine d'orizzonte $R_{\text{offset}} = R_y(\psi_{\text{off}}) R_x(\theta_{\text{off}})$):
+Durante la taratura neutra, la posa catturata $`R_0`$ codifica già l'orientamento esatto della terna anatomica del cranio rispetto alla terna ottica della webcam inclinata. Operando il cambio di base a sinistra tramite la trasposta $`R_0^T = R_0^{-1}`$ (ed eventuale correzione fine d'orizzonte $`R_{\text{offset}} = R_y(\psi_{\text{off}}) R_x(\theta_{\text{off}})`$):
 
 $$
 R_{\text{basis}} = R_{\text{offset}}\, R_0^T
@@ -965,16 +965,16 @@ $$
 \vec{t}_{\text{rel}} = R_{\text{basis}}\, (\vec{t}_{\text{curr}} - \vec{t}_0) = R_{\text{offset}}\, R_0^T\, (\vec{t}_{\text{curr}} - \vec{t}_0)
 $$
 
-Poiché una rotazione del pilota attorno al proprio asse anatomico $\vec{u}_{\text{head}}$ si scrive nello spazio camera come $R_{\text{curr}} = R_0 R_{\text{head}}(\vec{u}_{\text{head}}, \psi)$, moltiplicando a sinistra per $R_0^T$ si ottiene:
+Poiché una rotazione del pilota attorno al proprio asse anatomico $`\vec{u}_{\text{head}}`$ si scrive nello spazio camera come $`R_{\text{curr}} = R_0 R_{\text{head}}(\vec{u}_{\text{head}}, \psi)`$, moltiplicando a sinistra per $`R_0^T`$ si ottiene:
 
 $$
 R_0^T R_{\text{curr}} = R_0^T R_0 R_{\text{head}}(\vec{u}_{\text{head}}, \psi) = R_{\text{head}}(\vec{u}_{\text{head}}, \psi)
 $$
 
-L'inclinazione fisica della webcam $R_0$ **si cancella algebricamente in modo esatto** sia sulle rotazioni sia sul vettore traslazione $\vec{t}_{\text{curr}} - \vec{t}_0$ (cosicché sporgersi in avanti verso il parabrezza produce solo $Z$ puro e non un falso abbassamento verticale $Y$).
+L'inclinazione fisica della webcam $`R_0`$ **si cancella algebricamente in modo esatto** sia sulle rotazioni sia sul vettore traslazione $`\vec{t}_{\text{curr}} - \vec{t}_0`$ (cosicché sporgersi in avanti verso il parabrezza produce solo $Z$ puro e non un falso abbassamento verticale $Y$).
 
 #### Decomposizione Intrinseca Tait-Bryan `Y-X-Z`
-Da $R_{\text{rel}}$ gli angoli finali $(\psi, \theta, \phi) = (\text{Yaw}, \text{Pitch}, \text{Roll})$ vengono estratti in `rotation_matrix_to_euler_deg` secondo la fattorizzazione intrinseca `Y-X-Z`:
+Da $`R_{\text{rel}}`$ gli angoli finali $(\psi, \theta, \phi) = (\text{Yaw}, \text{Pitch}, \text{Roll})$ vengono estratti in `rotation_matrix_to_euler_deg` secondo la fattorizzazione intrinseca `Y-X-Z`:
 
 $$
 R_{\text{rel}} = R_y(\psi)\, R_x(\theta)\, R_z(\phi) = \begin{bmatrix} c_\psi c_\phi + s_\psi s_\theta s_\phi & -c_\psi s_\phi + s_\psi s_\theta c_\phi & s_\psi c_\theta \\ c_\theta s_\phi & c_\theta c_\phi & -s_\theta \\ -s_\psi c_\phi + c_\psi s_\theta s_\phi & s_\psi s_\phi + c_\psi s_\theta c_\phi & c_\psi c_\theta \end{bmatrix}
@@ -998,9 +998,9 @@ La scelta dell'ordine `Y-X-Z` posiziona la singolarità di Gimbal Lock a $\text{
 
 ### 5.3 Regressione Ridge Standardizzata a 5 Punti (`fit_5point_gaze`)
 
-Senza taratura dedicata (`gaze_matrix is None`), `map_iris_to_degrees` applica guadagni scalari disaccoppiati di default (`default_eye_gain_yaw = 140.0`, `default_eye_gain_pitch = 110.0` °/unità) a $(dx, dy) = (\text{iris}_{rx} - \text{iris}_{0,x},\, \text{iris}_{ry} - \text{iris}_{0,y})$.
+Senza taratura dedicata (`gaze_matrix is None`), `map_iris_to_degrees` applica guadagni scalari disaccoppiati di default (`default_eye_gain_yaw = 140.0`, `default_eye_gain_pitch = 110.0` °/unità) a $`(dx, dy) = (\text{iris}_{rx} - \text{iris}_{0,x},\, \text{iris}_{ry} - \text{iris}_{0,y})`$.
 
-Tuttavia, ogni pilota ha una geometria palpebrale, una distanza dal monitor e un leggero angolo camera-occhio differenti. Il Wizard a 5 Punti campiona $(dx_i, dy_i)$ mentre lo sguardo fissa il centro $(0, 0)$ e i 4 angoli $(\pm \frac{\text{FOV}_H}{2},\, \pm \frac{\text{FOV}_V}{2})$ e stima una **matrice affine $M \in \mathbb{R}^{2 \times 3}$** (che compensa anche il cross-talk diagonale occhio-camera):
+Tuttavia, ogni pilota ha una geometria palpebrale, una distanza dal monitor e un leggero angolo camera-occhio differenti. Il Wizard a 5 Punti campiona $`(dx_i, dy_i)`$ mentre lo sguardo fissa il centro $(0, 0)$ e i 4 angoli $`(\pm \frac{\text{FOV}_H}{2},\, \pm \frac{\text{FOV}_V}{2})`$ e stima una **matrice affine $M \in \mathbb{R}^{2 \times 3}$** (che compensa anche il cross-talk diagonale occhio-camera):
 
 $$
 \begin{bmatrix} \psi_{\text{eye}} \\ \theta_{\text{eye}} \end{bmatrix} = M \begin{bmatrix} 1 \\ dx \\ dy \end{bmatrix}
@@ -1010,7 +1010,7 @@ $$
 Anatomicamente e prospetticamente, l'escursione verticale normalizzata dell'iride $dy$ (spesso $\pm 0.025$ unità, parzialmente occlusa dall'abbassamento della palpebra superiore quando si guarda in basso) è **2–3 volte più piccola** dell'escursione orizzontale $dx$ ($\pm 0.07$ unità).
 
 Se applicassimo una regressione Ridge ordinaria $(X^T X + \lambda I)^{-1} X^T Y$ direttamente su $[1, dx, dy]$:
-1. Dato che $dy^2 \ll dx^2$, il termine diagonale $\sum dy_i^2$ in $X^T X$ sarebbe minuscolo (~$2 \cdot 10^{-3}$), per cui una penalità $\lambda$ tarata su $dx$ schiaccerebbe eccessivamente il guadagno Pitch, oppure una $\lambda$ troppo piccola causerebbe l'esplosione del guadagno verticale in caso di occhi socchiusi.
+1. Dato che $dy^2 \ll dx^2$, il termine diagonale $`\sum dy_i^2`$ in $X^T X$ sarebbe minuscolo (~$2 \cdot 10^{-3}$), per cui una penalità $\lambda$ tarata su $dx$ schiaccerebbe eccessivamente il guadagno Pitch, oppure una $\lambda$ troppo piccola causerebbe l'esplosione del guadagno verticale in caso di occhi socchiusi.
 
 `fit_5point_gaze` (`calibration.py`, righe 297–307) risolve il condizionamento in tre passi:
 1. **Standardizzazione con floor fisiologico anti-degenerazione:**
@@ -1036,7 +1036,7 @@ $$
 W_{1,:} \leftarrow \frac{W_{1,:}}{s_x}, \qquad W_{2,:} \leftarrow \frac{W_{2,:}}{s_y}, \qquad M = W^T \in \mathbb{R}^{2 \times 3}
 $$
 
-   Infine i guadagni lineari $M_{:, 1:3}$ vengono limitati nell'intervallo **`[-450.0, 450.0]` °/unità** (`np.clip`), mentre `has_extreme_gaze_gain(config, limit=450.0)` attiva il flag diagnostico `gaze_high_gain_warn` nella Web UI qualora uno dei guadagni raggiunga la saturazione (sintomo di palpebre socchiuse nei punti bassi).
+   Infine i guadagni lineari $`M_{:, 1:3}`$ vengono limitati nell'intervallo **`[-450.0, 450.0]` °/unità** (`np.clip`), mentre `has_extreme_gaze_gain(config, limit=450.0)` attiva il flag diagnostico `gaze_high_gain_warn` nella Web UI qualora uno dei guadagni raggiunga la saturazione (sintomo di palpebre socchiuse nei punti bassi).
 
 ---
 
@@ -1044,17 +1044,17 @@ $$
 
 ### 6.1 Equazioni Discrete del Filtro 1€ (`OneEuroFilter`)
 
-Un filtro passa-basso RC a frequenza fissa impone un compromesso inconciliabile nel Sim Racing: una frequenza di taglio bassa ($0.8\text{ Hz}$) elimina il tremolio del pixel in rettilineo ma introduce $>120\text{ ms}$ di ritardo di fase quando si gira la testa verso il punto di corda; una frequenza alta ($5\text{ Hz}$) è reattiva ma fa vibrare la telecamera.
+Un filtro passa-basso RC a frequenza fissa impone un compromesso inconciliabile nel Sim Racing: una frequenza di taglio bassa ($0.8\text{ Hz}$) elimina il tremolio del pixel in rettilineo ma introduce $`>120\text{ ms}`$ di ritardo di fase quando si gira la testa verso il punto di corda; una frequenza alta ($5\text{ Hz}$) è reattiva ma fa vibrare la telecamera.
 
-Il **Filtro 1€ di Casiez et al.** (`OneEuroFilter` in `filters.py`) adatta dinamicamente la frequenza di taglio $f_c$ ad ogni campione $k$ in proporzione alla velocità stimata del segnale:
+Il **Filtro 1€ di Casiez et al.** (`OneEuroFilter` in `filters.py`) adatta dinamicamente la frequenza di taglio $`f_c`$ ad ogni campione $k$ in proporzione alla velocità stimata del segnale:
 
-1. **Fattore di smoothing esponenziale per passo $\Delta t_k = \max(t_k - t_{k-1},\, 10^{-4})$:**
+1. **Fattore di smoothing esponenziale per passo $`\Delta t_k = \max(t_k - t_{k-1},\, 10^{-4})`$:**
 
 $$
 \tau(f) = \frac{1}{2\pi \max(f, 10^{-4})}, \qquad \alpha(\Delta t, f) = \frac{1}{1 + \frac{\tau(f)}{\Delta t}}
 $$
 
-2. **Stima filtrata della derivata prima (con taglio fisso $f_{c,d} = f_{c,d}$):**
+2. **Stima filtrata della derivata prima (con taglio fisso $`f_{c,d} = f_{c,d}`$):**
 
 $$
 \dot{x}_k = \frac{x_k - \hat{x}_{k-1}}{\Delta t_k}, \qquad \hat{\dot{x}}_k = \alpha(\Delta t_k, f_{c,d})\,\dot{x}_k + \big(1 - \alpha(\Delta t_k, f_{c,d})\big)\,\hat{\dot{x}}_{k-1}
@@ -1070,14 +1070,14 @@ $$
 \hat{x}_k = \alpha(\Delta t_k, f_{c,k})\,x_k + \big(1 - \alpha(\Delta t_k, f_{c,k})\big)\,\hat{x}_{k-1}
 $$
 
-* **In rettilineo** ($|\hat{\dot{x}}_k| \approx 0$): $f_{c,k} \to f_{c,\min}$ (`0.8 Hz` testa, `1.2 Hz` occhi) $\implies$ attenuazione fortissima del micro-jitter.
-* **In staccata / tornante** ($|\hat{\dot{x}}_k| = 80^\circ/\text{s}$ con $\beta = 0.04$): $f_{c,k} = 0.8 + 3.2 = 4.0\text{ Hz}$ $\implies$ la costante di tempo crolla da $199\text{ ms}$ a $40\text{ ms}$, azzerando il lag percepito.
+* **In rettilineo** ($`|\hat{\dot{x}}_k| \approx 0`$): $`f_{c,k} \to f_{c,\min}`$ (`0.8 Hz` testa, `1.2 Hz` occhi) $\implies$ attenuazione fortissima del micro-jitter.
+* **In staccata / tornante** ($`|\hat{\dot{x}}_k| = 80^\circ/\text{s}`$ con $\beta = 0.04$): $`f_{c,k} = 0.8 + 3.2 = 4.0\text{ Hz}`$ $\implies$ la costante di tempo crolla da $199\text{ ms}$ a $40\text{ ms}$, azzerando il lag percepito.
 
 `PoseFusionPipeline` istanzia **8 filtri 1€ indipendenti**: 6 per gli assi della testa (`_head_filters`) e 2 dedicati ai canali oculari (`_eye_filters`).
 
 ### 6.2 Continuità $C^1$ delle Deadzone (`soft_deadzone` e `_radial_eye_deadzone`)
 
-Una deadzone lineare tradizionale a soglia ("hard-knee", $f_{C^0}(x) = \max(0, |x| - d)\mathrm{sgn}(x)$) è continua in posizione ($C^0$), ma presenta una **discontinuità di derivata prima** in $|x| = d$:
+Una deadzone lineare tradizionale a soglia ("hard-knee", $`f_{C^0}(x) = \max(0, |x| - d)\mathrm{sgn}(x)`$) è continua in posizione ($C^0$), ma presenta una **discontinuità di derivata prima** in $|x| = d$:
 
 $$
 f'_{C^0}(d^-) = 0 \neq f'_{C^0}(d^+) = 1
@@ -1085,17 +1085,17 @@ $$
 
 Amplificata dal guadagno della curva (es. `gain = 2.8` su Yaw), questa discontinuità produce un brusco **effetto *stick-slip*** (scatto improvviso della visuale appena si esce dal centro).
 
-`soft_deadzone(value, deadzone, knee_ratio=0.5)` introduce una regione di raccordo parabolico di larghezza $k = \max(10^{-6},\, 0.5 \cdot d)$ per $u = |x| - d > 0$:
+`soft_deadzone(value, deadzone, knee_ratio=0.5)` introduce una regione di raccordo parabolico di larghezza $`k = \max(10^{-6},\, 0.5 \cdot d)`$ per $`u = |x| - d > 0`$:
 
 $$
 f(x) = \mathrm{sgn}(x) \cdot \begin{cases} 0 & \text{se } |x| \le d \\[6pt] \dfrac{u^2}{2k} & \text{se } 0 < u < k \\[8pt] u - \dfrac{k}{2} & \text{se } u \ge k \end{cases}
 $$
 
 Verifica di continuità $C^1$ ai due estremi del ginocchio:
-* In $u = 0^+$ ($|x| = d$): $f(d) = 0$ e $f'(d^+) = \left.\frac{u}{k}\right|_{u=0} = 0 \implies$ **distacco dal centro a pendenza zero (infinitamente morbido)**.
-* In $u = k$ ($|x| = d + k$): $\frac{k^2}{2k} = \frac{k}{2} = k - \frac{k}{2}$ (continuità $C^0$) e $\left.\frac{u}{k}\right|_{u=k} = 1 = \frac{d}{du}(u - \frac{k}{2})$ (continuità $C^1$ con pendenza unitaria a regime).
+* In $u = 0^+$ ($|x| = d$): $f(d) = 0$ e $`f'(d^+) = \left.\frac{u}{k}\right|_{u=0} = 0 \implies`$ **distacco dal centro a pendenza zero (infinitamente morbido)**.
+* In $u = k$ ($|x| = d + k$): $\frac{k^2}{2k} = \frac{k}{2} = k - \frac{k}{2}$ (continuità $C^0$) e $`\left.\frac{u}{k}\right|_{u=k} = 1 = \frac{d}{du}(u - \frac{k}{2})`$ (continuità $C^1$ con pendenza unitaria a regime).
 
-Per lo sguardo (`PoseFusionPipeline._radial_eye_deadzone`), applicare due deadzone cartesiane separate su Yaw e Pitch creerebbe una "croce morta" assiale innaturale nei movimenti obliqui della pupilla. SimSight applica quindi `soft_deadzone` **radialmente in norma euclidea** $r = \sqrt{\psi_e^2 + \theta_e^2}$:
+Per lo sguardo (`PoseFusionPipeline._radial_eye_deadzone`), applicare due deadzone cartesiane separate su Yaw e Pitch creerebbe una "croce morta" assiale innaturale nei movimenti obliqui della pupilla. SimSight applica quindi `soft_deadzone` **radialmente in norma euclidea** $`r = \sqrt{\psi_e^2 + \theta_e^2}`$:
 
 $$
 (\tilde{\psi}_e, \tilde{\theta}_e) = \begin{cases} (0, 0) & \text{se } r \le d_e \\[4pt] \dfrac{\mathrm{softDeadzone}(r, d_e)}{r} \, (\psi_e, \theta_e) & \text{se } r > d_e \end{cases}
@@ -1111,7 +1111,7 @@ $$
 \text{EAR}_{\text{th}} = \max(0.12,\; \text{EAR}_{\text{base}} \cdot r_{\mathrm{th}})
 $$
 
-  Appena $\text{EAR} < \text{EAR}_{\text{th}}$, congela l'ultimo vettore valido `_last_valid_gaze` e imposta una finestra di guardia `hold_until_s = timestamp_s + hold_ms / 1000` (default `150 ms`) per coprire anche la fase di riapertura della palpebra. Quando invece gli occhi sono ben aperti ($\text{EAR} > 1.15 \cdot \text{EAR}_{\text{th}}$), la baseline si adatta lentamente alle variazioni di illuminazione ambientale tramite un filtro IIR:
+  Appena $`\text{EAR} < \text{EAR}_{\text{th}}`$, congela l'ultimo vettore valido `_last_valid_gaze` e imposta una finestra di guardia `hold_until_s = timestamp_s + hold_ms / 1000` (default `150 ms`) per coprire anche la fase di riapertura della palpebra. Quando invece gli occhi sono ben aperti ($`\text{EAR} > 1.15 \cdot \text{EAR}_{\text{th}}`$), la baseline si adatta lentamente alle variazioni di illuminazione ambientale tramite un filtro IIR:
 
 $$
 \text{EAR}_{\text{base}} \leftarrow 0.98\,\text{EAR}_{\text{base}} + 0.02\,\text{EAR}
@@ -1143,7 +1143,7 @@ $$
 u_{\psi} = h_{\psi}^{\pm} + w_{\psi}\, e_{\psi}^{\pm}, \qquad u_{\theta} = h_{\theta}^{\pm} + w_{\theta}\, e_{\theta}^{\pm}
 $$
 
-i due contributi sommati in `fused_pre_curve` ($u_i$) sono **già concordi con il sistema di coordinate di uscita**. A quel punto la curva di risposta `AxisResponseCurve.apply(fused_pre[i], curves[i], apply_invert=False)` (con `REFERENCE_SPAN = 25.0` e clamp di sicurezza `norm <= 4.0`):
+i due contributi sommati in `fused_pre_curve` ($`u_i`$) sono **già concordi con il sistema di coordinate di uscita**. A quel punto la curva di risposta `AxisResponseCurve.apply(fused_pre[i], curves[i], apply_invert=False)` (con `REFERENCE_SPAN = 25.0` e clamp di sicurezza `norm <= 4.0`):
 
 $$
 y_i = \mathrm{clamp}\!\left(\mathrm{sgn}(\tilde{u}_i) \cdot 25.0 \cdot \left(\min\!\left(\frac{|\tilde{u}_i|}{25.0},\, 4.0\right)\right)^{\text{exponent}} \cdot \text{gain},\; -y_{\max},\; +y_{\max}\right)
@@ -1174,7 +1174,7 @@ $$
 $$
 
 #### Soluzione Chiusa Esatta (Incondizionatamente Stabile)
-Invece di integrare l'ODE con Eulero esplicito (che divergerebbe se uno spike del sistema operativo dilatasse un singolo passo $\Delta t$), `MotionInterpolator.step` applica la **soluzione analitica esatta in forma chiusa** per passo $\Delta t = t_{n} - t_{n-1}$:
+Invece di integrare l'ODE con Eulero esplicito (che divergerebbe se uno spike del sistema operativo dilatasse un singolo passo $\Delta t$), `MotionInterpolator.step` applica la **soluzione analitica esatta in forma chiusa** per passo $`\Delta t = t_{n} - t_{n-1}`$:
 
 $$
 d_0 = x_n - x_{\text{target}}, \qquad c = (v_n + \omega\, d_0)\,\Delta t, \qquad E = e^{-\omega \Delta t}
@@ -1188,10 +1188,10 @@ $$
 x_{n+1} = x_{\text{target}} + (d_0 + c)\, E
 $$
 
-Questa formulazione è **incondizionatamente stabile per qualsiasi $\Delta t > 0$** (clamping prudenziale $\Delta t \in [10^{-5}, 0.05]\text{ s}$) e richiede un'unica chiamata a `math.exp(-omega * dt)` condivisa da tutti e 6 gli assi.
+Questa formulazione è **incondizionatamente stabile per qualsiasi $`\Delta t > 0`$** (clamping prudenziale $\Delta t \in [10^{-5}, 0.05]\text{ s}$) e richiede un'unica chiamata a `math.exp(-omega * dt)` condivisa da tutti e 6 gli assi.
 
-#### Adattamento Automatico di $\tau_{\text{eff}}$ contro l'Effetto *Stop-and-Go*
-Cosa accade se l'utente imposta `smooth_time_ms = 15 ms`, ma l'auto-exposure della webcam abbassa la frequenza reale a 25 FPS ($\Delta t_{\text{cam}} = 40\text{ ms}$)? Con una molla troppo rigida ($\tau \ll \Delta t_{\text{cam}}$), la posizione raggiungerebbe il 99% del target nei primi 15 ms e poi **resterebbe ferma per i restanti 25 ms** in attesa del frame successivo, ricreando una pulsazione *stop-and-go* a 25 Hz!
+#### Adattamento Automatico di $`\tau_{\text{eff}}`$ contro l'Effetto *Stop-and-Go*
+Cosa accade se l'utente imposta `smooth_time_ms = 15 ms`, ma l'auto-exposure della webcam abbassa la frequenza reale a 25 FPS ($`\Delta t_{\text{cam}} = 40\text{ ms}`$)? Con una molla troppo rigida ($`\tau \ll \Delta t_{\text{cam}}`$), la posizione raggiungerebbe il 99% del target nei primi 15 ms e poi **resterebbe ferma per i restanti 25 ms** in attesa del frame successivo, ricreando una pulsazione *stop-and-go* a 25 Hz!
 
 Per impedirlo matematicamente, `push_target` traccia la cadenza reale della webcam con uno stimatore IIR esponenziale:
 
@@ -1208,7 +1208,7 @@ $$
 Il fattore `1.15 * cam_dt` assicura che la traiettoria di raccordo mantenga velocità residua positiva fino all'istante esatto di arrivo del frame successivo, producendo un moto fluido e continuo anche su webcam economiche a 25–30 FPS.
 
 #### Micro-Predizione Cinematica con Decadimento Esponenziale
-Per compensare il lieve ritardo di fase intrinseco dello smorzatore, `push_target` stima la velocità di ciascun asse con deadband anti-rumore a riposo ($|\dot{x}_{\text{raw}}| < 0.15 \implies 0$) e filtro IIR ($\hat{v}_i \leftarrow 0.55\,\dot{x}_{\text{raw}} + 0.45\,\hat{v}_i$). Ad ogni tick a 240 Hz, detta $\text{age} = t_{\text{now}} - t_{\text{arrival}} \ge 0$ l'età dell'ultimo frame ricevuto, il target viene proiettato in avanti con un orizzonte `prediction_ms` (default `4.0 ms`) che **decade esponenzialmente a zero** se non arrivano nuovi frame:
+Per compensare il lieve ritardo di fase intrinseco dello smorzatore, `push_target` stima la velocità di ciascun asse con deadband anti-rumore a riposo ($`|\dot{x}_{\text{raw}}| < 0.15 \implies 0`$) e filtro IIR ($`\hat{v}_i \leftarrow 0.55\,\dot{x}_{\text{raw}} + 0.45\,\hat{v}_i`$). Ad ogni tick a 240 Hz, detta $`\text{age} = t_{\text{now}} - t_{\text{arrival}} \ge 0`$ l'età dell'ultimo frame ricevuto, il target viene proiettato in avanti con un orizzonte `prediction_ms` (default `4.0 ms`) che **decade esponenzialmente a zero** se non arrivano nuovi frame:
 
 $$
 \text{lead}(\text{age}) = \begin{cases} T_{\text{pred}} \cdot \exp\!\left(-\dfrac{\text{age}}{\max(\Delta t_{\text{cam}},\, 0.012)}\right) & \text{se } \text{age} < 2\,\Delta t_{\text{cam}} \\[8pt] 0 & \text{altrimenti} \end{cases}
@@ -1218,24 +1218,24 @@ $$
 x_{\text{target}, i} = x_{\text{latest}, i} + \mathrm{clamp}\big(\hat{v}_i \cdot \text{lead}(\text{age}),\; -12.0,\; +12.0\big)
 $$
 
-Se il pilota si ferma di colpo o la camera perde un frame, l'esponenziale estingue dolcemente la predizione entro $2\,\Delta t_{\text{cam}}$, evitando qualsiasi deriva non limitata.
+Se il pilota si ferma di colpo o la camera perde un frame, l'esponenziale estingue dolcemente la predizione entro $`2\,\Delta t_{\text{cam}}`$, evitando qualsiasi deriva non limitata.
 
 ### 7.3 Modalità `hermite`: Polinomi Cubici Monotoni a Overshoot Zero
 
-Per chi preferisce un'interpolazione esatta punto-punto (stile replay cinematografico) accettando **+1 intervallo di frame camera ($\Delta t_{\text{cam}}$) di latenza strutturale**, la modalità `hermite` costruisce sull'intervallo normalizzato $u = \mathrm{clamp}\!\big((t_{\text{now}} - t_{t_{\mathrm{seg}}}) / \Delta t_{\text{cam}},\, 0,\, 1\big)$ la spline cubica tra $p_0 = x_{k-1}$ e $p_1 = x_k$:
+Per chi preferisce un'interpolazione esatta punto-punto (stile replay cinematografico) accettando **+1 intervallo di frame camera ($`\Delta t_{\text{cam}}`$) di latenza strutturale**, la modalità `hermite` costruisce sull'intervallo normalizzato $`u = \mathrm{clamp}\!\big((t_{\text{now}} - t_{t_{\mathrm{seg}}}) / \Delta t_{\text{cam}},\, 0,\, 1\big)`$ la spline cubica tra $`p_0 = x_{k-1}`$ e $`p_1 = x_k`$:
 
 $$
 p(u) = (2u^3 - 3u^2 + 1)p_0 + (u^3 - 2u^2 + u)m_0 + (-2u^3 + 3u^2)p_1 + (u^3 - u^2)m_1
 $$
 
-Una spline di Catmull-Rom classica oscilla (*ringing*) quando la testa si arresta bruscamente ($\Delta = p_1 - p_0 = 0$ ma $m_0 \neq 0$). La funzione `_clamp_monotone_tangent(cand, delta)` applica una variante del **vincolo di monotonia di Fritsch-Carlson**:
+Una spline di Catmull-Rom classica oscilla (*ringing*) quando la testa si arresta bruscamente ($`\Delta = p_1 - p_0 = 0`$ ma $`m_0 \neq 0`$). La funzione `_clamp_monotone_tangent(cand, delta)` applica una variante del **vincolo di monotonia di Fritsch-Carlson**:
 * Se $\Delta = 0$ oppure $\text{cand} \cdot \Delta \le 0$ (inversione di direzione), pone la tangente esattamente a **`0.0`**.
-* Altrimenti limita l'ampiezza a $|m| \le 2.5\,|\Delta|$ (ben dentro il cerchio sufficiente di monotonia $|m| \le 3|\Delta|$), garantendo **overshoot matematicamente nullo** su ogni segmento.
+* Altrimenti limita l'ampiezza a $`|m| \le 2.5\,|\Delta|`$ (ben dentro il cerchio sufficiente di monotonia $|m| \le 3|\Delta|$), garantendo **overshoot matematicamente nullo** su ogni segmento.
 
 | Modalità | Latenza Aggiuntiva | Overshoot | Comportamento a FPS Variabili | Caso d'Uso Ideale |
 | :--- | :---: | :---: | :--- | :--- |
-| **`spring` (Default)** | **~0 ms** (compensata da `prediction_ms`) | Assente ($\zeta = 1$, predizione clampata) | Auto-adattivo ($\tau_{\text{eff}} \ge 1.15\,\Delta t_{\text{cam}}$) | Gare competitive GT / Formula / Rally |
-| **`hermite`** | $+1\,\Delta t_{\text{cam}}$ (16–33 ms) | **Matematicamente 0** (tangenti monotone) | Esatto sui nodi campionati | Guida rilassata / Truck Sim / Streaming |
+| **`spring` (Default)** | **~0 ms** (compensata da `prediction_ms`) | Assente ($\zeta = 1$, predizione clampata) | Auto-adattivo ($`\tau_{\text{eff}} \ge 1.15\,\Delta t_{\text{cam}}`$) | Gare competitive GT / Formula / Rally |
+| **`hermite`** | $`+1\,\Delta t_{\text{cam}}`$ (16–33 ms) | **Matematicamente 0** (tangenti monotone) | Esatto sui nodi campionati | Guida rilassata / Truck Sim / Streaming |
 | **`off`** | 0 ms | 0 | Scalini *sample-and-hold* | Debug grezzo o filtro esterno OpenTrack |
 
 ### 7.4 Sfida Windows 11 Scheduler / EcoQoS & `_HighResPeriodicTimer`
@@ -1261,7 +1261,7 @@ SimSight supera entrambi gli ostacoli in `engine.py` combinando tre tecniche di 
    WaitForSingleObject(handle, 50)
    ```
    Questo meccanismo sospende il thread nel kernel a **0% busy-wait CPU** e lo risveglia con risoluzione sub-millisecondo (~0.5 ms), includendo un fallback automatico a `winmm.timeBeginPeriod(1)` + `time.sleep` per eventuali build legacy di Windows.
-3. **Phase-Locked Deadline Loop (`_output_loop`):** invece di sommare `now + period` (che accumulerebbe il drift di esecuzione ad ogni iterazione abbassando 240 Hz a ~215 Hz), la scadenza avanza in aggancio di fase rigido: `next_deadline += period`, dormendo solo se `remaining > 0.0002` (200 µs) e riallineando `next_deadline = now` solo in caso di stallo anomalo $> 2 \cdot \text{period}$. Il risultato misurato in produzione su Windows 11 sotto carico DirectX è **239.9 – 240.0 Hz stabili**.
+3. **Phase-Locked Deadline Loop (`_output_loop`):** invece di sommare `now + period` (che accumulerebbe il drift di esecuzione ad ogni iterazione abbassando 240 Hz a ~215 Hz), la scadenza avanza in aggancio di fase rigido: `next_deadline += period`, dormendo solo se `remaining > 0.0002` (200 µs) e riallineando `next_deadline = now` solo in caso di stallo anomalo $`> 2 \cdot \text{period}`$. Il risultato misurato in produzione su Windows 11 sotto carico DirectX è **239.9 – 240.0 Hz stabili**.
 
 ---
 

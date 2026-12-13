@@ -47,8 +47,8 @@ Unlike general-purpose face trackers that stutter on 120–240 Hz gaming monitor
 - **Independent Head (6-Axis) & Eye (2-Axis) Inversion**
   Features **8 independent inversion switches** (X, Y, Z, Yaw, Pitch, Roll for head + Yaw, Pitch for eye gaze) applied *pre-fusion* so you can adapt SimSight to any simulator's camera coordinate conventions in seconds without recalibrating.
 
-- **1.5s Startup Auto-Calibration, 3D Cross-Axis Decoupling ($R_0^T R$) & Guided 5-Point Eye Wizard**
-  Every launch performs a 1.5-second neutral alignment that computes the 3D decoupling matrix $R_0^T R$, eliminating parasitic Roll/Pitch cross-coupling even when your webcam is mounted tilted above a monitor or behind a steering wheel base. The fullscreen **5-Point Eye Calibration Wizard** adds a pre-start briefing, on-dot gaze prompts, and a live **"Head-Stillness" guard (±5.5°)** that pauses sampling if you accidentally turn your head.
+- **1.5s Startup Auto-Calibration, 3D Cross-Axis Decoupling ($`R_0^T R`$) & Guided 5-Point Eye Wizard**
+  Every launch performs a 1.5-second neutral alignment that computes the 3D decoupling matrix $`R_0^T R`$, eliminating parasitic Roll/Pitch cross-coupling even when your webcam is mounted tilted above a monitor or behind a steering wheel base. The fullscreen **5-Point Eye Calibration Wizard** adds a pre-start briefing, on-dot gaze prompts, and a live **"Head-Stillness" guard (±5.5°)** that pauses sampling if you accidentally turn your head.
 
 - **Native Global Keyboard & USB Steering Wheel Bindings**
   A native Win32 polling listener (`user32` `GetAsyncKeyState` + `winmm` `joyGetPosEx`) runs at 100 Hz with a **"Learn Button"** mode directly in the Web UI. Bind *Recenter* (default `F12`) and *Pause* (default `F9`) to any keyboard key or physical USB steering wheel / button-box button—and they keep working reliably even with the browser closed.
@@ -132,7 +132,7 @@ Understanding the difference between SimSight's two calibration stages guarantee
 1. **Startup Auto-Calibration (1.5s) — *Head AND Eyes Neutral***
    - Triggered automatically when SimSight starts (and whenever you press **Recenter**).
    - Look naturally straight ahead at the center of your monitor with **both your head and your eyes completely still** for ~1.5 seconds until you hear the confirmation tone.
-   - This locks your 3D neutral skull frame $R_0$ (eliminating camera-tilt cross-talk) and sets your baseline iris center.
+   - This locks your 3D neutral skull frame $`R_0`$ (eliminating camera-tilt cross-talk) and sets your baseline iris center.
 
 2. **5-Point Gaze Wizard — *Head LOCKED Still, Move ONLY Your Pupils***
    - Launch the fullscreen wizard from the Web UI to map how your iris motion scales to screen Yaw/Pitch angles.
@@ -210,8 +210,8 @@ A differenza dei tracker generici che scattano sui monitor gaming da 120–240 H
 - **Inversione Indipendente Testa (6 Assi) e Occhi (2 Assi)**
   Dispone di **8 interruttori di inversione indipendenti** (X, Y, Z, Yaw, Pitch, Roll per la testa + Yaw, Pitch per lo sguardo) applicati *prima della fusione*, permettendo di adattarsi alle convenzioni di qualsiasi simulatore in pochi clic e senza dover rifare la calibrazione.
 
-- **Autotaratura Startup 1.5s, Disaccoppiamento 3D ($R_0^T R$) & Wizard Guidato a 5 Punti**
-  Ad ogni avvio viene eseguita una taratura neutra automatica di 1,5 secondi che calcola la matrice di disaccoppiamento 3D $R_0^T R$, eliminando Roll e Pitch parassiti anche quando la webcam è montata inclinata sopra il monitor o dietro il corpo motore del volante. Il **Wizard di Calibrazione Occhi a 5 Punti** a schermo intero include un briefing pre-partenza, istruzioni dirette sul pallino e un guardiano live **"Head-Stillness" (±5.5°)** che mette in pausa l'acquisizione se ruoti involontariamente la testa.
+- **Autotaratura Startup 1.5s, Disaccoppiamento 3D ($`R_0^T R`$) & Wizard Guidato a 5 Punti**
+  Ad ogni avvio viene eseguita una taratura neutra automatica di 1,5 secondi che calcola la matrice di disaccoppiamento 3D $`R_0^T R`$, eliminando Roll e Pitch parassiti anche quando la webcam è montata inclinata sopra il monitor o dietro il corpo motore del volante. Il **Wizard di Calibrazione Occhi a 5 Punti** a schermo intero include un briefing pre-partenza, istruzioni dirette sul pallino e un guardiano live **"Head-Stillness" (±5.5°)** che mette in pausa l'acquisizione se ruoti involontariamente la testa.
 
 - **Scorciatoie Globali Native su Tastiera & Volante USB**
   Un listener nativo Win32 (`user32` `GetAsyncKeyState` + `winmm` `joyGetPosEx`) interroga tastiera e periferiche USB a 100 Hz con modalità **"Learn Button"** integrata nella Web UI. Puoi associare *Ricentra* (predefinito `F12`) e *Pausa* (predefinito `F9`) a qualsiasi tasto o pulsante fisico del volante/button-box, continuando a funzionare perfettamente anche a browser chiuso.
@@ -295,7 +295,7 @@ Comprendere la differenza tra le due fasi di calibrazione garantisce una visuale
 1. **Autotaratura Startup (1.5s) — *Testa E Occhi Fermi al Centro***
    - Si avvia automaticamente all'apertura di SimSight (e ad ogni pressione del comando **Ricentra**).
    - Guarda naturalmente davanti a te verso il centro del monitor tenendo **fermi sia la testa sia gli occhi** per circa 1,5 secondi, fino al segnale acustico di conferma.
-   - Questa fase blocca il riferimento 3D neutro del cranio $R_0$ (annullando gli assi incrociati dovuti all'inclinazione della webcam) e fissa il centro base dell'iride.
+   - Questa fase blocca il riferimento 3D neutro del cranio $`R_0`$ (annullando gli assi incrociati dovuti all'inclinazione della webcam) e fissa il centro base dell'iride.
 
 2. **Wizard Sguardo a 5 Punti — *Testa IMMOBILE al Centro, Muovi SOLO le Pupille***
    - Avvia il wizard a schermo intero dalla Web UI per mappare con precisione quanto lo spostamento delle pupille si traduce in angoli Yaw/Pitch sullo schermo.
